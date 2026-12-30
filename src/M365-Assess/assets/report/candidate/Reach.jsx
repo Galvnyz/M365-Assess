@@ -54,12 +54,13 @@ const ReportReach = (() => {
   const reader = role => /\breaders?$/i.test(ReportAssessment.text(role).trim());
   const highest = ['Global', 'Privileged Role', 'Privileged Authentication', 'Security', 'Conditional Access', 'Application', 'Cloud Application', 'Hybrid Identity',
     'Exchange', 'SharePoint', 'Intune', 'User', 'Authentication', 'Helpdesk'].map(name => name + ' Administrator');
+  // Roles without duplicates, the most powerful first.
+  const rank = role => reader(role) ? 99 : highest.indexOf(role) < 0 ? 50 : highest.indexOf(role);
+  const order = names => [...new Set(names)].sort((a, b) => rank(a) - rank(b) || ReportInventory.collator.compare(a, b));
   // The directory roles of an account, the most powerful first. An eligible role has to be activated before it works.
   function roles(model) {
     const all = new Map();
     for (const r of read(model, '04-Admin-Roles.csv') || []) for (const key of new Set([lower(r.MemberUPN), lower(r.MemberId)])) if (r.RoleName) add(all, key, r);
-    const rank = role => reader(role) ? 99 : highest.indexOf(role) < 0 ? 50 : highest.indexOf(role);
-    const order = names => [...new Set(names)].sort((a, b) => rank(a) - rank(b) || ReportInventory.collator.compare(a, b));
     return row => {
       const held = all.get(lower(row.UserPrincipalName)) || all.get(lower(row.ObjectId)) || [];
       const later = r => /^eligible$/i.test(r.AssignmentType || '');
@@ -161,5 +162,5 @@ const ReportReach = (() => {
         synced:/^synced$/i.test(row.Source), passwordOnly:bare.has(row.$ordinal), missing};
     };
   }
-  return {build, delegates, forwards, ownDomains, directory, roles, reader, empty, json, address, domain};
+  return {build, delegates, forwards, ownDomains, directory, roles, order, reader, empty, json, address, domain};
 })();

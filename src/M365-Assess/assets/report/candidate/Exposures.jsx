@@ -489,7 +489,7 @@ const ReportExposures = (() => {
       sentence: plural(list.length, 'outside party', 'outside parties') + act + (quiet.length ? (one(list) ? ' and' : ', and ' + quiet.length) + (one(quiet) ? ' shows' : ' show') + ' no use in ' + staleDays + ' days.' : '.'),
       chain, whoLabel: 'Outside parties', clear: '', who: [...list].sort((a, b) => (b.$quiet - a.$quiet) || top(b).length - top(a).length)
         .map(r => entry(r.name, [[...new Set(top(r).map(p => p.hint ? 'Account with this name' : p.type))].join(', '), old(r) && 'No end date', r.$could && r.$why.replace(/\.$/, ''), r.$eligible && 'Has to activate a role first', r.$quiet && 'No use in ' + staleDays + ' days'], 'outside-access', r)),
-      fix: 'Confirm which of these companies still work for you. Mark the others Former under Inventory, Outside access to get a removal list, and give current partners only the roles they need for a fixed time.',
+      fix: 'Confirm which of these companies still work for you. End the access of the others: mark them Former under Outside access in the interactive report to get a removal list. Give current partners only the roles they need, for a fixed time.',
       certainty: guess.length === list.length ? 'Likely' : 'Proven',
       note: [guess.length && 'A name match is a hint, not proof.', !f.users.rows && 'The user inventory is not in this run, so guests are missing.'].filter(Boolean).join(' '),
     };

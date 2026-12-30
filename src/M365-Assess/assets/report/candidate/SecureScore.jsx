@@ -28,20 +28,27 @@ const ReportSecureScore = (() => {
   // 'Mailbox auditing is on · 3 of 3 points'. Microsoft's own words can be missing.
   const said = ({status, points, maxPoints, answer}) => [status,
     answer === 'unknown' ? 'no points, because Microsoft did not measure it' : number(points) + ' of ' + number(maxPoints) + ' points'].filter(Boolean).join(' · ');
-  return {read, left, number, link, answer, differences, said};
+  // Worth telling when Microsoft's answer adds something: it differs, or the check needs a person.
+  function note(row) {
+    const found = answer(row);
+    if (!found) return null;
+    const {agreement, title, reason} = found, known = agreement === 'known' && reason;
+    if (agreement !== 'differs' && !known && row.status !== 'Review') return null;
+    return {title, said:said(found), url:link(found.url),
+      heading:agreement === 'differs' ? 'Microsoft gives a different answer' : known ? 'Why Microsoft gives a different answer' : 'What Microsoft says',
+      text:(known ? reason : agreement === 'differs' ? 'One of the two is wrong or measures something else. Check the setting before you act.'
+        : 'Use it as a hint. It does not decide this check.') + ' Microsoft can be days behind after a change.'};
+  }
+  return {read, left, number, link, answer, differences, said, note};
 })();
 
-// Shown in a finding when Microsoft's answer adds something: it differs, or the check needs a person.
 function MicrosoftAnswer({row}) {
-  const found = ReportSecureScore.answer(row);
-  if (!found) return null;
-  const {agreement, title, reason} = found, url = ReportSecureScore.link(found.url);
-  const known = agreement === 'known' && reason;
-  if (agreement !== 'differs' && !known && row.status !== 'Review') return null;
-  return <section className="ex-note"><h3>{agreement === 'differs' ? 'Microsoft gives a different answer' : known ? 'Why Microsoft gives a different answer' : 'What Microsoft says'}</h3>
-    <p><strong>{title}</strong><br/>{ReportSecureScore.said(found)}</p>
-    <p>{known ? reason : agreement === 'differs' ? 'One of the two is wrong or measures something else. Check the setting before you act.'
-      : 'Use it as a hint. It does not decide this check.'} Microsoft can be days behind after a change.</p>
+  const note = ReportSecureScore.note(row);
+  if (!note) return null;
+  const {heading, title, said, text, url} = note;
+  return <section className="ex-note"><h3>{heading}</h3>
+    <p><strong>{title}</strong><br/>{said}</p>
+    <p>{text}</p>
     {url && <p><a href={url} target="_blank" rel="noreferrer">Open the Secure Score item ↗</a></p>}
   </section>;
 }

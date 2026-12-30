@@ -197,7 +197,7 @@ test('O08 O12 Full says its sources are embedded and explains embedded files at 
   button('Export').click();
   await wait(() => get('.delivery'));
   assert.deepEqual([...get('.delivery').querySelectorAll('.export-tag')].map(el => el.textContent),
-    ['Private · Names the company and its main risks','No company, account or finding names',
+    ['Private · Names the company and its main risks','No company, account or finding names','Private · Names the company, accounts and evidence',
     'Private · Includes all findings and source records','Private · Includes all findings, source records and your notes']);
 });
 
@@ -211,7 +211,7 @@ test('O08 O12 Lightweight is labeled inline and explains separate files at expor
   assert.equal(get('.private-warning'),null);
   button('Export').click();
   await wait(() => get('.delivery'));
-  assert.deepEqual([...get('.delivery').querySelectorAll('.export-tag')].slice(2).map(el => el.textContent),
+  assert.deepEqual([...get('.delivery').querySelectorAll('.export-tag')].slice(3).map(el => el.textContent),
     ['Private · Includes all findings','Private · Includes all findings and your notes']);
 });
 

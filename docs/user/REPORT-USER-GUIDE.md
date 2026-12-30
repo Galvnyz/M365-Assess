@@ -8,6 +8,8 @@ In **Briefing**, look at **What was collected** below the pass rates. It groups 
 
 Choose **Export → Client summary** for a short document to send with the full report. For each top priority it says what was found, why it matters and what to do, and it ends with the next steps. It names the company, but no accounts.
 
+Choose **Export → Full PDF report** for someone who prefers one long document over an interactive page. It starts with a page on how to read it, then has the priorities, the action plan, every check with what was found, why it matters, how to fix it and the evidence, the tenant details, the results by framework, a list of terms in plain words and an index. Expect about one page for every check. It names the company, accounts and evidence, so treat it as private.
+
 Choose **Export → Executive summary** for one page of totals, priority areas and coverage limits, as a PDF or an HTML file. It omits the company name, source records, account names and notes. The summary shows the assessment date and downloads as `Executive-Summary-YYYY-MM-DD.html`. If the date is missing or invalid, it says **Assessment date unavailable** and downloads as `Executive-Summary.html`. See [Choose the right output](REPORT-MIGRATION.md#choose-the-right-output) for the other exports.
 
 ## Legacy interface

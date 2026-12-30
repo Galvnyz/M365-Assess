@@ -45,25 +45,24 @@ const ReportFinding = (() => {
       '\nRemediation: ' + md(row.remediation), ...references(row).map(ref => 'Reference: ' + ref.url)
     ].filter(line => line !== null).join('\n');
   }
-  return {references, risk, ticket, summary};
+  // Commands, portal paths and plain sentences of one fix, in their recorded order.
+  // A period ends a Run instruction only before whitespace or the end of a
+  // line. Keep URLs, version numbers, email addresses and $_.Property intact.
+  function guidance(text) {
+    return String(text).split(/(\x60{3}[\s\S]*?\x60{3}|\bRun:[ \t]+[^\r\n]+?(?:\.(?=\s|$)|(?=\r?\n|$)))/).map(part => part.trim()).filter(Boolean).map(line => {
+      if (line.startsWith('\x60\x60\x60') && line.endsWith('\x60\x60\x60')) return {kind:'code', text:line.slice(3,-3)};
+      if (/^Run:[ \t]+\S/.test(line)) return {kind:'command', text:line.replace(/^Run:[ \t]+/,'').replace(/\.$/,'').replace(/^\x60([^\x60]+)\x60$/,'$1')};
+      return {kind:/\s[>→]\s/.test(line) ? 'portal' : 'text', text:line};
+    });
+  }
+  return {references, risk, ticket, summary, guidance};
 })();
 
 function FindingGuidance({text}) {
-  // A period ends a Run instruction only before whitespace or the end of a
-  // line. Keep URLs, version numbers, email addresses and $_.Property intact.
-  const blocks = String(text).split(/(\x60{3}[\s\S]*?\x60{3}|\bRun:[ \t]+[^\r\n]+?(?:\.(?=\s|$)|(?=\r?\n|$)))/);
-  return <div className="ex-guidance">{blocks.map((part,i) => {
-    const line = part.trim();
-    if (!line) return null;
-    if (line.startsWith('\x60\x60\x60') && line.endsWith('\x60\x60\x60')) {
-      return <pre key={i}><code>{line.slice(3,-3)}</code></pre>;
-    }
-    if (/^Run:[ \t]+\S/.test(line)) {
-      const command = line.replace(/^Run:[ \t]+/,'').replace(/\.$/,'').replace(/^\x60([^\x60]+)\x60$/,'$1');
-      return <div key={i}><strong className="eyebrow">PowerShell</strong><pre><code>{command}</code></pre></div>;
-    }
-    const portal = /\s[>→]\s/.test(line);
-    return <div key={i}>{portal && <strong className="eyebrow">Portal</strong>}
+  return <div className="ex-guidance">{ReportFinding.guidance(text).map(({kind, text:line},i) => {
+    if (kind === 'code') return <pre key={i}><code>{line}</code></pre>;
+    if (kind === 'command') return <div key={i}><strong className="eyebrow">PowerShell</strong><pre><code>{line}</code></pre></div>;
+    return <div key={i}>{kind === 'portal' && <strong className="eyebrow">Portal</strong>}
       <p>{line.split(/(\x60[^\x60\n]+\x60)/).map((token,j) =>
         j % 2 ? <code key={j}>{token.slice(1,-1)}</code> : token)}</p></div>;
   })}</div>;

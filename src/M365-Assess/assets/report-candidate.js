@@ -2841,6 +2841,53 @@ function AssessmentPermissions({
   }, /*#__PURE__*/React.createElement("code", null, name)))))));
 }
 const inventorySizes = [12, 25, 50, 100];
+// Names of the recorded values, for the page and the full PDF report.
+const tenantLabels = {
+  directory: {
+    OrgDisplayName: 'Organization',
+    TenantId: 'Tenant ID',
+    DefaultDomain: 'Default domain',
+    CreatedDateTime: 'Created',
+    tenantAgeYears: 'Tenant age (years)',
+    SecurityDefaultsEnabled: 'Security Defaults'
+  },
+  accounts: {
+    TotalUsers: 'Total users',
+    Licensed: 'Licensed',
+    GuestUsers: 'Guest users',
+    CloudOnly: 'Cloud only',
+    SyncedFromOnPrem: 'On-premises sync',
+    DisabledUsers: 'Disabled users',
+    SignedIn: 'Signed in',
+    NeverSignedIn: 'Never signed in',
+    StaleMember: 'Stale members'
+  },
+  strength: {
+    phishResistant: 'Phishing-resistant',
+    standard: 'Standard',
+    weak: 'Weak',
+    none: 'None or unrecorded'
+  },
+  registration: {
+    IsMfaRegistered: 'MFA registered',
+    IsMfaCapable: 'MFA capable',
+    IsSsprRegistered: 'SSPR registered',
+    IsSsprCapable: 'SSPR capable',
+    IsPasswordlessCapable: 'Passwordless capable'
+  },
+  mailFlow: {
+    transportRules: 'Enabled transport rules'
+  },
+  sharepoint: {
+    SharingLevel: 'SharePoint external sharing limit',
+    OneDriveSharingLevel: 'OneDrive external sharing limit',
+    DefaultLinkType: 'Default link type'
+  },
+  sync: {
+    pwHashSync: 'Password hash sync',
+    entraOnly: 'Entra only'
+  }
+};
 
 // cell can return an element for one value. Search still uses the text.
 function TenantInventory({
@@ -3030,15 +3077,9 @@ function AssessmentTenant({
     ...data.users?.[0],
     ...extras?.users
   };
-  const strengthLabels = {
-    phishResistant: 'Phishing-resistant',
-    standard: 'Standard',
-    weak: 'Weak',
-    none: 'None or unrecorded'
-  };
   const strength = {};
   if (mfa?.total > 0) {
-    for (const key of Object.keys(strengthLabels)) {
+    for (const key of Object.keys(tenantLabels.strength)) {
       if (defined(mfa[key])) strength[key] = {
         yes: mfa[key],
         known: mfa.total
@@ -3053,7 +3094,7 @@ function AssessmentTenant({
     note: mfa?.total > 0 && (mfa.excluded > 0 ? `Only MFA-capable users count as having MFA. ${tenantCount(mfa.excluded)} accounts that cannot do MFA are left out (${mfa.excludedReasons}).` : 'Only MFA-capable users count as having MFA: a method the authentication methods policy blocks counts as none.')
   }, /*#__PURE__*/React.createElement(TenantRates, {
     rates: strength,
-    labels: strengthLabels
+    labels: tenantLabels.strength
   }), mfa?.total > 0 && /*#__PURE__*/React.createElement(AssessmentFields, {
     className: "tenant-admins",
     format: tenantCount,
@@ -3094,14 +3135,7 @@ function AssessmentTenant({
       ...directory,
       SecurityDefaultsEnabled: defaultsLabel
     },
-    labels: {
-      OrgDisplayName: 'Organization',
-      TenantId: 'Tenant ID',
-      DefaultDomain: 'Default domain',
-      CreatedDateTime: 'Created',
-      tenantAgeYears: 'Tenant age (years)',
-      SecurityDefaultsEnabled: 'Security Defaults'
-    }
+    labels: tenantLabels.directory
   })), /*#__PURE__*/React.createElement(TenantCard, {
     title: "Accounts",
     icon: "groups",
@@ -3117,17 +3151,8 @@ function AssessmentTenant({
   }, /*#__PURE__*/React.createElement(AssessmentFields, {
     className: "tenant-counts",
     format: tenantCount,
-    values: {
-      'Total users': users.TotalUsers,
-      Licensed: users.Licensed,
-      'Guest users': users.GuestUsers,
-      'Cloud only': users.CloudOnly,
-      'On-premises sync': users.SyncedFromOnPrem,
-      'Disabled users': users.DisabledUsers,
-      'Signed in': users.SignedIn,
-      'Never signed in': users.NeverSignedIn,
-      'Stale members': users.StaleMember
-    }
+    labels: tenantLabels.accounts,
+    values: Object.fromEntries(Object.keys(tenantLabels.accounts).map(key => [key, users[key]]))
   }))), show('mfa-coverage') && /*#__PURE__*/React.createElement("div", {
     className: "tenant-pair"
   }, strengthCard, /*#__PURE__*/React.createElement(TenantCard, {
@@ -3137,13 +3162,7 @@ function AssessmentTenant({
     note: extras?.registration && 'Each rate excludes unknown values. SSPR means self-service password reset.'
   }, /*#__PURE__*/React.createElement(TenantRates, {
     rates: extras?.registration,
-    labels: {
-      IsMfaRegistered: 'MFA registered',
-      IsMfaCapable: 'MFA capable',
-      IsSsprRegistered: 'SSPR registered',
-      IsSsprCapable: 'SSPR capable',
-      IsPasswordlessCapable: 'Passwordless capable'
-    }
+    labels: tenantLabels.registration
   }))), ['licenses', 'privileged-roles', 'email-auth'].some(show) && /*#__PURE__*/React.createElement("div", {
     className: "flex tenant-heading"
   }, /*#__PURE__*/React.createElement("h2", null, "Directory and email"), sections?.pages.inventory && /*#__PURE__*/React.createElement("button", {
@@ -3180,16 +3199,7 @@ function AssessmentTenant({
     note: /*#__PURE__*/React.createElement(React.Fragment, null, dnsNote, " ", link('12-DNS-Email-Authentication.csv'))
   }), /*#__PURE__*/React.createElement("h2", null, "Workloads and hybrid identity"), /*#__PURE__*/React.createElement("div", {
     className: "assess-grid"
-  }, facts('Mailbox summary', data.mailboxSummary, '09-Mailbox-Summary.csv'), facts('Mail flow', data.mailflowStats, '10-Mail-Flow.csv', {
-    transportRules: 'Enabled transport rules'
-  }), facts('SharePoint and OneDrive', data.sharepointConfig, '20b-SharePoint-Security-Config.csv', {
-    SharingLevel: 'SharePoint external sharing limit',
-    OneDriveSharingLevel: 'OneDrive external sharing limit',
-    DefaultLinkType: 'Default link type'
-  }, data.sharepointConfig && 'The more restrictive organization or site limit applies. A default link type describes a sharing choice. Check actual permissions for access.'), facts('Device compliance', data.deviceStats, '13-Device-Summary.csv'), show('hybrid-sync') && facts('Hybrid sync', sync, hybrid?.entraOnly ? '01-Tenant-Info.csv' : '23-Hybrid-Sync.csv', {
-    pwHashSync: 'Password hash sync',
-    entraOnly: 'Entra only'
-  }, hybrid?.entraOnly && 'Only Entra-side synchronization data was supplied.'), adRead ? facts('Active Directory security', {
+  }, facts('Mailbox summary', data.mailboxSummary, '09-Mailbox-Summary.csv'), facts('Mail flow', data.mailflowStats, '10-Mail-Flow.csv', tenantLabels.mailFlow), facts('SharePoint and OneDrive', data.sharepointConfig, '20b-SharePoint-Security-Config.csv', tenantLabels.sharepoint, data.sharepointConfig && 'The more restrictive organization or site limit applies. A default link type describes a sharing choice. Check actual permissions for access.'), facts('Device compliance', data.deviceStats, '13-Device-Summary.csv'), show('hybrid-sync') && facts('Hybrid sync', sync, hybrid?.entraOnly ? '01-Tenant-Info.csv' : '23-Hybrid-Sync.csv', tenantLabels.sync, hybrid?.entraOnly && 'Only Entra-side synchronization data was supplied.'), adRead ? facts('Active Directory security', {
     securityFindings,
     highRiskFindings
   }, '26-AD-Security.csv') : /*#__PURE__*/React.createElement("div", {
@@ -10493,6 +10503,11 @@ function ExportPanel(props) {
     tag: tag('No company, account or finding names', true),
     actions: /*#__PURE__*/React.createElement(React.Fragment, null, button('Executive summary', 'Print / PDF', () => printHtml(ReportDelivery.summaryName(model, ''), ReportDelivery.summary(model))), button('Executive summary', 'HTML', () => save(ReportDelivery.summaryName(model), ReportDelivery.summary(model))))
   }, /*#__PURE__*/React.createElement("p", null, "One page for leadership: pass rates, where to start and what the assessment could not see.")), /*#__PURE__*/React.createElement(ExportRow, {
+    icon: "records",
+    title: "Full PDF report",
+    tag: tag('Private · Names the company, accounts and evidence'),
+    actions: button('Full PDF report', 'Print / PDF', () => print(ReportDelivery.fileName(model, 'Full-Report', ''), doc => fullDocument(doc, props)))
+  }, /*#__PURE__*/React.createElement("p", null, "One long document for people who prefer to read from front to back: the priorities, every check with its evidence and how to fix it, the tenant details, results by framework and an explanation of the terms.")), /*#__PURE__*/React.createElement(ExportRow, {
     icon: "browser",
     title: "Full report to share",
     tag: tag(contents()),
@@ -11101,9 +11116,12 @@ const ReportExplore = (() => {
   };
 })();
 
-// Shared with the report guide.
+// Shared with the report guide and the full PDF report.
+const resultMeanings = [['Pass', 'The setting met the check.'], ['Fail', 'The setting fell short of the recommendation.'], ['Warning', 'Evaluate the potential issue in your environment.'], ['Review', 'Someone needs to verify the result manually.'], ['Info', 'Provided for context and excluded from scores.'], ['Not collected', 'The data for this check could not be read, so there is no result. The reason is shown with the check.'], ['Unknown', 'Data was read, but it was not enough to settle the result.'], ['Accepted risk, Attested', 'An assessor signed off this result. It leaves the open work but keeps its status and still counts in scores. If the sign-off has lapsed, the label says why.'], ['Unassessed', 'Not collected, unknown, skipped, unlicensed or inapplicable checks are excluded from the observed pass rate.']];
 function ResultKey() {
-  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, "Status"), " shows what the assessment found. ", /*#__PURE__*/React.createElement("strong", null, "Severity"), " describes the importance of the check, even when it passes. ", /*#__PURE__*/React.createElement("strong", null, "Timing"), " suggests when to act."), /*#__PURE__*/React.createElement("dl", null, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Pass"), /*#__PURE__*/React.createElement("dd", null, "The setting met the check.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Fail"), /*#__PURE__*/React.createElement("dd", null, "The setting fell short of the recommendation.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Warning"), /*#__PURE__*/React.createElement("dd", null, "Evaluate the potential issue in your environment.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Review"), /*#__PURE__*/React.createElement("dd", null, "Someone needs to verify the result manually.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Info"), /*#__PURE__*/React.createElement("dd", null, "Provided for context and excluded from scores.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Not collected"), /*#__PURE__*/React.createElement("dd", null, "The data for this check could not be read, so there is no result. The reason is shown with the check.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Unknown"), /*#__PURE__*/React.createElement("dd", null, "Data was read, but it was not enough to settle the result.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Accepted risk, Attested"), /*#__PURE__*/React.createElement("dd", null, "An assessor signed off this result. It leaves the open work but keeps its status and still counts in scores. If the sign-off has lapsed, the label says why.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Unassessed"), /*#__PURE__*/React.createElement("dd", null, "Not collected, unknown, skipped, unlicensed or inapplicable checks are excluded from the observed pass rate."))));
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, "Status"), " shows what the assessment found. ", /*#__PURE__*/React.createElement("strong", null, "Severity"), " describes the importance of the check, even when it passes. ", /*#__PURE__*/React.createElement("strong", null, "Timing"), " suggests when to act."), /*#__PURE__*/React.createElement("dl", null, resultMeanings.map(([label, text]) => /*#__PURE__*/React.createElement("div", {
+    key: label
+  }, /*#__PURE__*/React.createElement("dt", null, label), /*#__PURE__*/React.createElement("dd", null, text)))));
 }
 function ResultGuide() {
   return /*#__PURE__*/React.createElement("details", {
@@ -12579,7 +12597,7 @@ const ReportExposures = (() => {
       whoLabel: 'Outside parties',
       clear: '',
       who: [...list].sort((a, b) => b.$quiet - a.$quiet || top(b).length - top(a).length).map(r => entry(r.name, [[...new Set(top(r).map(p => p.hint ? 'Account with this name' : p.type))].join(', '), old(r) && 'No end date', r.$could && r.$why.replace(/\.$/, ''), r.$eligible && 'Has to activate a role first', r.$quiet && 'No use in ' + staleDays + ' days'], 'outside-access', r)),
-      fix: 'Confirm which of these companies still work for you. Mark the others Former under Inventory, Outside access to get a removal list, and give current partners only the roles they need for a fixed time.',
+      fix: 'Confirm which of these companies still work for you. End the access of the others: mark them Former under Outside access in the interactive report to get a removal list. Give current partners only the roles they need, for a fixed time.',
       certainty: guess.length === list.length ? 'Likely' : 'Proven',
       note: [guess.length && 'A name match is a hint, not proof.', !f.users.rows && 'The user inventory is not in this run, so guests are missing.'].filter(Boolean).join(' ')
     };
@@ -12844,41 +12862,53 @@ const ReportFinding = (() => {
     });
     return ['**[' + md(ReportModel.resultLabel(row)) + ']** ' + md(row.setting) + ' (' + md(row.checkId) + ')', [md(row.domain || row.section), md(severity), lane].join(' · '), controls.length ? 'Frameworks: ' + controls.join(' · ') : null, label ? '\n' + label + ': ' + md(impact) : null, row.rationale ? 'Rationale: ' + md(row.rationale) : null, row.intentDesign ? 'Configured by design' + (row.intentRationale ? ': ' + md(row.intentRationale) : '') : null, '\nCurrent: ' + md(observed), 'Recommended: ' + md(expected), '\nRemediation: ' + md(row.remediation), ...references(row).map(ref => 'Reference: ' + ref.url)].filter(line => line !== null).join('\n');
   }
+  // Commands, portal paths and plain sentences of one fix, in their recorded order.
+  // A period ends a Run instruction only before whitespace or the end of a
+  // line. Keep URLs, version numbers, email addresses and $_.Property intact.
+  function guidance(text) {
+    return String(text).split(/(\x60{3}[\s\S]*?\x60{3}|\bRun:[ \t]+[^\r\n]+?(?:\.(?=\s|$)|(?=\r?\n|$)))/).map(part => part.trim()).filter(Boolean).map(line => {
+      if (line.startsWith('\x60\x60\x60') && line.endsWith('\x60\x60\x60')) return {
+        kind: 'code',
+        text: line.slice(3, -3)
+      };
+      if (/^Run:[ \t]+\S/.test(line)) return {
+        kind: 'command',
+        text: line.replace(/^Run:[ \t]+/, '').replace(/\.$/, '').replace(/^\x60([^\x60]+)\x60$/, '$1')
+      };
+      return {
+        kind: /\s[>→]\s/.test(line) ? 'portal' : 'text',
+        text: line
+      };
+    });
+  }
   return {
     references,
     risk,
     ticket,
-    summary
+    summary,
+    guidance
   };
 })();
 function FindingGuidance({
   text
 }) {
-  // A period ends a Run instruction only before whitespace or the end of a
-  // line. Keep URLs, version numbers, email addresses and $_.Property intact.
-  const blocks = String(text).split(/(\x60{3}[\s\S]*?\x60{3}|\bRun:[ \t]+[^\r\n]+?(?:\.(?=\s|$)|(?=\r?\n|$)))/);
   return /*#__PURE__*/React.createElement("div", {
     className: "ex-guidance"
-  }, blocks.map((part, i) => {
-    const line = part.trim();
-    if (!line) return null;
-    if (line.startsWith('\x60\x60\x60') && line.endsWith('\x60\x60\x60')) {
-      return /*#__PURE__*/React.createElement("pre", {
-        key: i
-      }, /*#__PURE__*/React.createElement("code", null, line.slice(3, -3)));
-    }
-    if (/^Run:[ \t]+\S/.test(line)) {
-      const command = line.replace(/^Run:[ \t]+/, '').replace(/\.$/, '').replace(/^\x60([^\x60]+)\x60$/, '$1');
-      return /*#__PURE__*/React.createElement("div", {
-        key: i
-      }, /*#__PURE__*/React.createElement("strong", {
-        className: "eyebrow"
-      }, "PowerShell"), /*#__PURE__*/React.createElement("pre", null, /*#__PURE__*/React.createElement("code", null, command)));
-    }
-    const portal = /\s[>→]\s/.test(line);
+  }, ReportFinding.guidance(text).map(({
+    kind,
+    text: line
+  }, i) => {
+    if (kind === 'code') return /*#__PURE__*/React.createElement("pre", {
+      key: i
+    }, /*#__PURE__*/React.createElement("code", null, line));
+    if (kind === 'command') return /*#__PURE__*/React.createElement("div", {
+      key: i
+    }, /*#__PURE__*/React.createElement("strong", {
+      className: "eyebrow"
+    }, "PowerShell"), /*#__PURE__*/React.createElement("pre", null, /*#__PURE__*/React.createElement("code", null, line)));
     return /*#__PURE__*/React.createElement("div", {
       key: i
-    }, portal && /*#__PURE__*/React.createElement("strong", {
+    }, kind === 'portal' && /*#__PURE__*/React.createElement("strong", {
       className: "eyebrow"
     }, "Portal"), /*#__PURE__*/React.createElement("p", null, line.split(/(\x60[^\x60\n]+\x60)/).map((token, j) => j % 2 ? /*#__PURE__*/React.createElement("code", {
       key: j
@@ -13062,6 +13092,903 @@ function ExploreFinding(props) {
 }
 reportViews.finding = ExploreFinding;
 
+// The whole report as one document, for people who read a PDF from front to back. It says
+// what the pages of this report say, in the same order of urgency, and spells out every check.
+// Lists that grow with the tenant are cut at fullDocumentLimit, and the document says so.
+const fullDocumentLimit = 100;
+function fullDocumentStyle(model) {
+  const accent = brandColor('--brand-accent', '#08605d'),
+    soft = brandColor('--brand-soft', '#edf6f5');
+  return [printMargins(model),
+  // The cover has the same facts in large type.
+  '@page :first{' + ['top-left', 'top-right', 'bottom-left', 'bottom-right'].map(box => '@' + box + '{content:none}').join('') + '}', 'body,table{font:9.5pt/1.5 "Segoe UI",system-ui,sans-serif;overflow-wrap:anywhere;color:#162638} body{margin:0} a{color:' + accent + '} small,.muted{color:#394b61;font-size:8.5pt}', 'section,nav{break-before:page} h1,h2,h3,h4,h5{color:#142e46;break-after:avoid;margin:0} h2{font-size:20pt;line-height:1.2;padding-bottom:.35rem;margin-bottom:.8rem;border-bottom:3px solid ' + accent + '}', 'h3{font-size:14pt;margin:1.6rem 0 .4rem} h2+h3{margin-top:.6rem} section>h3:first-child{margin-top:0} h4{font-size:11.5pt;line-height:1.3} section>h4{margin-top:1.1rem} section>h4+p{break-after:avoid} h5{font-size:9.5pt;margin:.7rem 0 .1rem} p{margin:.3rem 0;white-space:pre-wrap;orphans:3;widows:3}', 'ul,ol{margin:.3rem 0;padding-left:1.3rem} li{margin:.15rem 0} pre{font:8.5pt/1.45 Consolas,"Liberation Mono",monospace;white-space:pre-wrap;background:#f1f4f6;padding:.45rem .6rem;margin:.2rem 0}', 'table{border-collapse:collapse;width:100%;table-layout:fixed;margin:.5rem 0} thead{display:table-header-group} th,td{box-sizing:border-box;border:1px solid #bac8d1;text-align:left;vertical-align:top;padding:.28rem .45rem;white-space:pre-wrap} th{background:#eef3f5;font-size:8.5pt;overflow-wrap:normal} th.see{width:9%} td.see{overflow-wrap:normal}', 'td p,td ul{margin-block:0} tr{break-inside:avoid} .long tr{break-inside:auto} .evidence{font-size:8.5pt}', 'article{border-top:1px solid #aab3be;margin:1.1rem 0 0;padding-top:.7rem} .meta{color:#394b61;break-after:avoid} .steps{border-left:3px solid ' + accent + ';padding-left:.7rem} .controls{font-size:8pt;color:#394b61}', '.fail,.critical{color:#a12d22} .warning,.high{color:#80480a} .review{color:#5d35a0} .pass{color:#1b6440} .meta b,td b{font-weight:700}', '.note{background:' + soft + ';padding:.55rem .8rem;margin:.7rem 0;break-inside:avoid} .note p:first-child{margin-top:0} .note p:last-child{margin-bottom:0}', '.facts{display:grid;grid-template-columns:repeat(4,1fr);gap:.8rem;background:' + soft + ';padding:.8rem;margin:.8rem 0;break-inside:avoid} .facts strong{display:block;font-size:19pt;line-height:1.25;color:' + accent + '} .facts small{display:block}', '.cover{display:flex;flex-direction:column;min-height:225mm;border-top:8px solid ' + accent + ';padding-top:45mm;box-sizing:border-box} .cover img{align-self:flex-start;max-width:65mm;max-height:22mm;margin-bottom:14mm}', '.cover h1{font-size:31pt;line-height:1.12;margin:.2rem 0 .5rem} .cover>p{font-size:13pt} .cover dl{display:grid;grid-template-columns:42mm 1fr;gap:.35rem 0;margin:14mm 0;font-size:11pt} .cover dt{font-weight:600} .cover dd{margin:0} .cover .note{margin-top:auto}', 'nav div{columns:2;column-gap:9mm;margin-top:.8rem} nav ul{list-style:none;margin:0 0 .7rem;padding:0;break-inside:avoid} nav a{display:flex;gap:.5rem;color:inherit;text-decoration:none} nav li:first-child{font-weight:700} nav b{flex:0 0 2.3rem;font-weight:inherit;color:' + accent + '}'].join('');
+}
+
+// Builds the document. Chapters, their parts and the checks number themselves. A browser does
+// not say on which page something lands, so the text refers to these numbers, and the top of
+// every page shows the number and the name of the chapter or product that it belongs to.
+function fullDocumentWriter(doc, model) {
+  const {
+    el,
+    table
+  } = printWriter(doc);
+  const main = el(doc.body, 'main'),
+    entries = [],
+    numbers = new Map(),
+    references = [];
+  const {
+    label
+  } = CaAnalysis.inventory(model);
+  const w = {
+    doc,
+    entries,
+    el,
+    table,
+    main
+  };
+  const add = w.add = (tag, value, className) => el(w.main, tag, value, className);
+  const text = w.text = value => add('p', value);
+  let chapters = 0,
+    parts = 0,
+    checks = 0;
+  const number = (id, value) => {
+    numbers.set(id, value);
+    return value;
+  };
+  const header = (name, title) => el(doc.head, 'style', '@page ' + name + '{@top-right{content:' + printText(title) + '}}');
+  function sheet(name, title) {
+    w.main = el(main, 'section');
+    w.main.style.setProperty('page', name);
+    header(name, title);
+  }
+  w.chapter = (title, intro) => {
+    const id = 'chapter-' + ++chapters,
+      name = number(id, String(chapters)) + ' ' + title;
+    parts = checks = 0;
+    sheet(id, name);
+    add('h2', name).id = id;
+    entries.push({
+      id,
+      title,
+      parts: []
+    });
+    if (intro) text(intro);
+    return id;
+  };
+  w.part = (title, {
+    id = 'part-' + chapters + '-' + (parts + 1),
+    own = false
+  } = {}) => {
+    const name = number(id, chapters + '.' + ++parts) + ' ' + title;
+    checks = 0;
+    if (own && parts > 1) sheet(id, name);else if (own) header('chapter-' + chapters, name);
+    add('h3', name).id = id;
+    entries.at(-1).parts.push({
+      id,
+      title
+    });
+    return id;
+  };
+  w.check = (parent, id, title) => {
+    el(parent, 'h4', number(id, [chapters, parts, ++checks].filter(Boolean).join('.')) + ' ' + title);
+    parent.id = id;
+  };
+  const link = w.link = (parent, id, value) => {
+    const a = el(parent, 'a', value);
+    a.setAttribute('href', '#' + id);
+    return a;
+  };
+  // Most tables point forward, so the numbers are filled in at the end.
+  w.see = id => td => {
+    td.className = 'see';
+    references.push([link(td, id), id]);
+  };
+  w.finish = () => {
+    for (const [a, id] of references) a.textContent = numbers.get(id) || '—';
+  };
+  w.number = id => numbers.get(id);
+  // A table whose last column says where to read about each row.
+  w.pointing = (parent, titles, rows, options) => {
+    const node = table(parent, [...titles, 'See'], rows.map(([id, ...cells]) => [...cells, w.see(id)]), options);
+    node.querySelector('thead th:last-child').className = 'see';
+    return node;
+  };
+  const more = w.more = (parent, total, name = 'more', shown = fullDocumentLimit) => {
+    if (total > shown) el(parent, 'p', (total - shown).toLocaleString() + ' ' + name + ' left out here. The interactive report has all of them.', 'muted');
+  };
+  w.listed = (parent, titles, rows, options) => {
+    table(parent, titles, rows.slice(0, fullDocumentLimit), options);
+    more(parent, rows.length);
+  };
+  w.facts = (parent, pairs) => {
+    const rows = pairs.filter(([, value]) => value != null && value !== '');
+    if (rows.length) table(parent, ['What', 'Value'], rows, {
+      widths: ['38%']
+    });
+    return rows.length;
+  };
+
+  // A long list can name the same thing many times, such as one app with a grant for each person.
+  const repeated = w.repeated = list => {
+    const counts = new Map();
+    for (const item of list) counts.set(item, (counts.get(item) || 0) + 1);
+    return [...counts].map(([item, n]) => n > 1 ? item + ' (' + n + ' times)' : item);
+  };
+  const caption = key => /^(upn|userPrincipalName)$/i.test(key) ? 'Account' : ReportAssessment.label(key);
+  // Recorded evidence can have any shape. Records become a table, lists a line, and an ID gets the name the run knows for it.
+  const guid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
+  const empty = value => value == null || value === '' || typeof value === 'object' && !Object.keys(value).length;
+  const record = value => value && typeof value === 'object' && !Array.isArray(value);
+  const inline = w.inline = value => {
+    if (empty(value)) return '—';
+    if (Array.isArray(value)) {
+      const items = repeated(value.map(inline));
+      return items.slice(0, fullDocumentLimit).join(', ') + (items.length > fullDocumentLimit ? ' and ' + (items.length - fullDocumentLimit).toLocaleString() + ' more' : '');
+    }
+    if (record(value)) return Object.entries(value).filter(([, v]) => !empty(v)).map(([k, v]) => caption(k) + ': ' + inline(v)).join('; ');
+    const name = typeof value === 'string' && guid.test(value) ? label(value) : value;
+    return name === value ? String(value) : name + ' (' + value + ')';
+  };
+  const evidence = w.evidence = (parent, value) => {
+    if (Array.isArray(value) && value.length && value.every(record)) {
+      const shown = value.slice(0, fullDocumentLimit);
+      const filled = [...new Set(shown.flatMap(Object.keys))].filter(key => shown.some(item => !empty(item[key])));
+      // Next to a name, a column of IDs only takes the space that the name needs.
+      const named = filled.some(key => /name|upn|mail/i.test(key) && shown.every(item => !empty(item[key])));
+      const keys = filled.filter(key => !named || !shown.every(item => empty(item[key]) || guid.test(item[key])));
+      if (keys.length && keys.length < 7) table(parent, keys.map(caption), shown.map(item => keys.map(key => inline(item[key]))), {
+        className: 'long'
+      });else for (const item of shown) el(parent, 'p', inline(item));
+      more(parent, value.length);
+    } else if (record(value)) {
+      const nested = ([, v]) => Array.isArray(v) && v.length > 0 && v.every(record);
+      const pairs = Object.entries(value).filter(([, v]) => !empty(v));
+      const flat = pairs.filter(pair => !nested(pair));
+      if (flat.length) table(parent, ['Recorded', 'Value'], flat.map(([k, v]) => [caption(k), inline(v)]), {
+        widths: ['32%'],
+        className: 'long'
+      });
+      for (const [k, v] of pairs.filter(nested)) {
+        el(parent, 'p', caption(k) + ' · ' + v.length.toLocaleString());
+        evidence(parent, v);
+      }
+    } else el(parent, 'p', inline(value));
+  };
+  return w;
+}
+
+// An empty table cell reads better than a word that does not fit.
+const rate = stats => stats.observed.denominator ? briefPercent(stats.observed) : null;
+const capital = value => value?.replace(/^./, c => c.toUpperCase());
+
+// Everything the report knows about one check, in the same parts and order every time.
+function fullDocumentCheck(w, model, row) {
+  const {
+    el,
+    table
+  } = w;
+  const a = el(w.main, 'article');
+  w.check(a, 'check-' + row.instanceId, row.setting || row.checkId);
+  const open = ['Fail', 'Warning', 'Review'].includes(row.status);
+  const meta = el(a, 'p', null, 'meta');
+  el(meta, 'b', ReportModel.resultLabel(row), String(row.status).toLowerCase());
+  const timing = row.actionable && ReportExplore.lanes[ReportExplore.sequence(row)];
+  meta.append([row.severity && ' · ' + capital(row.severity) + ' severity', timing && ' · Timing: ' + timing, row.actionable && row.effort && ' · Effort: ' + row.effort, row.decision && ' · ' + ReportModel.decisionLabel(row.decision), ' · ' + row.checkId].filter(Boolean).join(''));
+  const missing = ReportEvidence.notCollected(row);
+  if (missing) {
+    el(a, 'h5', 'Why it was not collected');
+    el(a, 'p', missing.full + (missing.permission ? '\nAccess needed: ' + missing.permission : ''));
+  }
+  const {
+    observed,
+    expected,
+    fields,
+    raw,
+    grants,
+    list
+  } = ReportEvidence.details(row);
+  const value = v => {
+    if (v == null || v === '') return v === '' ? 'Empty value' : 'Nothing recorded';
+    const [, count = '', rest] = typeof v === 'string' && /^(\d+ [^:;]+: )?(.*)$/s.exec(v) || [],
+      items = rest ? rest.split('; ') : [];
+    return items.length > 5 ? count + w.repeated(items).join('; ') : w.inline(v);
+  };
+  if (!missing && (observed != null || expected != null)) table(a, ['What was found', 'What is recommended'], [[grants ? grants.count + ' permissions held by ' + grants.apps.length + (grants.apps.length === 1 ? ' app' : ' apps') + ', listed below' : list ? td => {
+    td.append(list.heading);
+    const ul = el(td, 'ul');
+    for (const item of list.items) el(ul, 'li', item);
+  } : value(observed), value(expected)]], {
+    className: 'long'
+  });
+  if (grants) {
+    const items = grants.apps.flatMap(app => ReportPermissions.list(app.entries).map(p => [app.names[0], p.name, p.effect ? 'Can ' + p.effect : null]));
+    w.listed(a, ['App', 'Permission', 'What it allows'], items, {
+      widths: ['30%', '32%']
+    });
+    if (grants.note) el(a, 'p', grants.note + '.', 'muted');
+  }
+  if (row.intentDesign) {
+    el(a, 'h5', 'Configured by design');
+    if (row.intentRationale) el(a, 'p', row.intentRationale);
+  }
+
+  // General guidance for a family of checks says little about one that needs no action.
+  const [kind, impact] = open || ReportEvidence.present(row.impact) ? ReportFinding.risk(row) : [];
+  const general = kind && kind !== 'Risk',
+    own = ReportEvidence.present(row.rationale);
+  const why = [...new Set((general ? [row.rationale, impact] : [impact, row.rationale]).filter(ReportEvidence.present))];
+  if (why.length) {
+    el(a, 'h5', general && !own ? 'Why it matters (general guidance)' : 'Why it matters');
+    for (const reason of why) el(a, 'p', ReportEvidence.text(reason));
+  }
+  if (row.remediation) {
+    el(a, 'h5', row.isIndicator ? open ? 'What to do' : 'Next step' : row.status === 'Review' ? 'What to verify' : open ? 'How to fix it' : ReportModel.unassessedOutcomes.includes(row.outcome) ? 'Next step' : 'How to configure it');
+    const steps = el(a, 'div', null, 'steps');
+    for (const {
+      kind: type,
+      text
+    } of ReportFinding.guidance(row.remediation)) {
+      if (type === 'command') el(steps, 'p', 'Run this in PowerShell:');
+      el(steps, type === 'command' || type === 'code' ? 'pre' : 'p', (missing ? text.replace('described under Limitations', 'described above') : text).replaceAll('\x60', ''));
+    }
+    const first = row.fixFirst && model.findings.find(item => !item.hidden && ptBaseId(item.checkId) === row.fixFirst.checkId);
+    if (first) {
+      const p = el(steps, 'p', 'Do this one first: ');
+      w.link(p, 'check-' + first.instanceId, first.setting || first.checkId);
+    }
+  }
+  const microsoft = ReportSecureScore.note(row);
+  if (microsoft) {
+    el(a, 'h5', microsoft.heading);
+    el(a, 'p', microsoft.title + '\n' + microsoft.said + '\n' + microsoft.text);
+  }
+  if (row.decision) {
+    el(a, 'h5', 'Assessor decision');
+    el(a, 'p', printDecision(row.decision));
+  }
+  const events = row.isIndicator ? huntTable(ReportBriefing.events(row).samples) : null;
+  if (events?.columns.length) {
+    el(a, 'h5', 'Events');
+    if (events.same.length) el(a, 'p', 'Every event · ' + events.same.map(([k, v]) => k + ': ' + v).join(' · '));
+    w.listed(a, events.columns.map(k => HUNT_LABELS[k] || k), events.rows, {
+      className: 'long evidence'
+    });
+  } else {
+    // Some evidence repeats, item by item, what was found.
+    const told = v => Array.isArray(v) && v.length > 0 && v.every(item => typeof item === 'string' && String(observed).includes(item));
+    const rest = raw && typeof raw === 'object' && !Array.isArray(raw) ? Object.fromEntries(Object.entries(raw).filter(([, v]) => !told(v))) : told(raw) ? null : raw;
+    if (rest != null && !(typeof rest === 'object' && !Object.keys(rest).length)) {
+      el(a, 'h5', 'Evidence');
+      w.evidence(el(a, 'div', null, 'evidence'), rest);
+    }
+  }
+  const refs = ReportFinding.references(row);
+  if (refs.length) {
+    el(a, 'h5', 'Learn more');
+    for (const ref of refs) {
+      const p = el(a, 'p'),
+        link = el(p, 'a', ref.title || ref.url);
+      link.setAttribute('href', ref.url);
+    }
+  }
+  const {
+    defs,
+    order
+  } = ReportCompliance.catalog(model);
+  const most = 5;
+  const controls = ReportCompliance.memberships(row).sort((x, y) => (order.get(x) ?? order.size) - (order.get(y) ?? order.size)).map(id => [defs.get(id)?.full || id, ReportCompliance.controls(row, id)]).filter(([, codes]) => codes.length).map(([name, codes]) => name + ': ' + codes.slice(0, most).join(', ') + (codes.length > most ? ' and ' + (codes.length - most) + ' more' : ''));
+  if (controls.length) {
+    el(a, 'h5', 'Framework controls');
+    el(a, 'p', controls.join(' · '), 'controls');
+  }
+  const source = [...fields.map(([key, v]) => key + ': ' + ReportEvidence.text(v)), row.sourceRef && 'File: ' + row.sourceRef.fileName + ', record ' + row.sourceRef.ordinal].filter(Boolean);
+  if (source.length) el(a, 'p', source.join(' · '), 'controls');
+}
+
+// One priority of the Briefing with everything behind it.
+function fullDocumentPriority(w, group) {
+  const {
+      el
+    } = w,
+    box = el(w.main, 'article');
+  el(box, 'h4', group.headline);
+  const meta = el(box, 'p', null, 'meta');
+  el(meta, 'b', capital(group.level), group.level);
+  const timing = BriefPriorities.timing(group.rows);
+  meta.append(' severity' + (group.breakdown && ' · ' + group.breakdown) + (timing && ' · Timing: ' + timing));
+  if (group.exposures.length) {
+    el(box, 'h5', 'What was found');
+    for (const item of group.exposures) el(box, 'p', item.sentence);
+  }
+  const impact = group.impact || group.rows[0]?.impact || group.rows[0]?.rationale;
+  if (impact) {
+    el(box, 'h5', 'Why it matters');
+    el(box, 'p', impact);
+  }
+  el(box, 'h5', 'What to do');
+  const steps = el(box, 'div', null, 'steps');
+  for (const text of new Set([group.guidance, ...group.exposures.map(item => item.fix)])) if (text) el(steps, 'p', text);
+  if (group.credit) el(box, 'p', group.credit);
+  for (const item of group.exposures) {
+    el(box, 'h5', group.exposures.length > 1 ? 'How we know: ' + item.sentence : 'How we know');
+    const facts = el(box, 'ul');
+    for (const step of item.chain) el(facts, 'li', step.text);
+    el(box, 'p', [item.certainty === 'Proven' ? 'Proven by this run.' : 'Likely. Some data is missing.', item.note].filter(Boolean).join(' '), 'muted');
+    if (item.who.length) w.listed(box, [item.whoLabel, 'Why they are listed'], item.who.map(({
+      name,
+      reasons
+    }) => [name, reasons.join(' · ') || item.clear || null]), {
+      widths: ['42%']
+    });
+  }
+  if (group.rows.length) {
+    el(box, 'h5', group.exposures.length ? 'Related checks' : 'Checks');
+    w.pointing(box, ['Check', 'Result', 'Severity'], group.rows.map(row => ['check-' + row.instanceId, row.setting || row.checkId, ReportModel.resultLabel(row), capital(row.severity)]), {
+      widths: ['58%', '18%', '15%']
+    });
+  }
+}
+function fullDocument(doc, props) {
+  const {
+    model,
+    overrides
+  } = props;
+  const {
+    data,
+    totals,
+    collection
+  } = model;
+  const company = data.tenant?.[0]?.OrgDisplayName,
+    day = ReportDelivery.assessmentDay(model);
+  doc.documentElement.lang = 'en';
+  doc.title = 'Microsoft 365 security assessment: full report';
+  const w = fullDocumentWriter(doc, model);
+  const {
+      el
+    } = w,
+    body = w.main;
+  el(doc.head, 'style', fullDocumentStyle(model));
+  const visible = key => !overrides?.hiddenElements?.includes(key);
+  const rows = model.findings.filter(row => !row.hidden),
+    hidden = model.findings.length - rows.length;
+  const rank = row => PT_SEV_RANK[row.severity] ?? 9;
+  const results = ['Fail', 'Warning', 'Review', 'Pass', 'Info', ...ReportModel.unassessedOutcomes];
+  const sorted = list => [...list].sort((x, y) => rank(x) - rank(y) || results.indexOf(x.outcome) - results.indexOf(y.outcome));
+  const attention = row => ['Fail', 'Warning', 'Review'].includes(row.status) && row.actionable;
+
+  // A product area is a chapter part. Most urgent first, like the Domains cards.
+  const byDomain = new Map();
+  for (const row of rows) {
+    const name = row.domain || row.section || 'Other checks';
+    byDomain.set(name, [...(byDomain.get(name) || []), row]);
+  }
+  const {
+    entries
+  } = ReportExplore.index(model);
+  const urgency = ExploreAreas.project(model, entries, 'domain').map(tile => tile.label);
+  const domains = [...byDomain].sort(([x], [y]) => (urgency.indexOf(x) + 1 || 99) - (urgency.indexOf(y) + 1 || 99)).map(([name, list], i) => ({
+    name,
+    list,
+    id: 'domain-' + (i + 1),
+    stats: ReportModel.summarize(list)
+  }));
+  w.chapter('How to read this report');
+  const goals = [];
+  w.text('This document has the whole assessment written out: every check, what was found and how to fix it. You do not have to read all of it. The first chapters say what matters most and what to do. The others are there to look things up. A very long list stops after ' + fullDocumentLimit + ' rows and says so.');
+  const table = el(w.main, 'div');
+  w.add('h3', 'What each check tells you');
+  w.table(w.main, ['Part', 'What it says'], [['What was found', 'The setting as it was on the day of the assessment.'], ['What is recommended', 'The setting that the check expects.'], ['Why it matters', 'What can go wrong when the setting stays as it is.'], ['How to fix it', 'The steps for an administrator. For a result that needs a review, this part says what to verify.'], ['Evidence', 'The accounts, policies or values behind the result, when they were recorded.'], ['Framework controls', 'The requirements in CIS, NIST and other standards that the check relates to, five of each at most. The compliance workbook has them all.']], {
+    widths: ['28%']
+  });
+  w.add('h3', 'What the results mean');
+  w.table(w.main, ['Result', 'Meaning'], resultMeanings, {
+    widths: ['28%']
+  });
+  w.text('Severity says how important a check is, even when it passes. Timing suggests when to act: now, next or later.');
+  w.add('h3', 'If something is not clear');
+  const help = w.add('ol');
+  for (const text of ['Look for the word in “Words used in this report” near the end.', 'Follow the links under “Learn more”. They open Microsoft’s own explanation.', 'Ask the person who sent you this report. Give them the ID of the check, such as ' + (rows[0]?.checkId || 'ENTRA-ADMIN-001.1') + '. It stands next to the result, and it leads them to the same place.']) el(help, 'li', text);
+  const glance = w.chapter('Results at a glance');
+  goals.push(['See the results in numbers', glance]);
+  if (data.reportExtras?.run?.quickScan) w.text('Quick Scan · Critical and high severity only.');
+  if (collection.sections.label) w.text(collection.sections.label + '.');
+  if (totals.total) {
+    const facts = w.add('div', null, 'facts');
+    const fact = (label, value, text) => {
+      const box = el(facts, 'div', label);
+      el(box, 'strong', value);
+      el(box, 'small', text);
+    };
+    fact('Checks', totals.total, totals.scored + ' passed, failed or raised a warning');
+    fact('Observed pass rate', briefPercent(totals.observed), totals.observed.numerator + ' of ' + totals.observed.denominator + ' scored checks passed');
+    fact('Open checks', totals.open, 'Failures, warnings and reviews that wait for you');
+    fact('Not assessed', totals.unassessed, ReportModel.unassessedReasons(totals).join(', ') || 'Every check has a result');
+    w.text('With manual reviews counted as not passed, the pass rate is ' + briefPercent(totals.readiness) + '. Neither rate measures compliance.');
+  } else w.text('This run recorded no configuration checks.');
+  if (hidden) w.text(briefCheckCount(hidden) + ' left out by the assessor. The totals still count ' + (hidden === 1 ? 'it' : 'them') + '.');
+  if (model.elsewhere.length) w.text('The priorities and the action plan cover ' + model.applicable.join(', ') + '. ' + briefCheckCount(model.elsewhere.length) + ' for other frameworks ' + (model.elsewhere.length === 1 ? 'has its' : 'have their') + ' own list at the end of the plan.');
+  const open = model.open.filter(row => !row.hidden);
+  if (open.length) {
+    w.part('Open checks by severity');
+    const count = (level, status) => open.filter(row => (level ? row.severity === level : !Object.hasOwn(PT_SEV_RANK, row.severity)) && (!status || row.status === status)).length;
+    w.table(w.main, ['Severity', 'Failed', 'Warning', 'To review', 'Total'], [...Object.keys(PT_SEV_RANK), ''].filter(level => count(level)).map(level => [capital(level) || 'Not rated', count(level, 'Fail'), count(level, 'Warning'), count(level, 'Review'), count(level)]));
+  }
+  const areas = ExploreAreas.project(model, entries, 'area').filter(tile => tile.total);
+  if (areas.length) {
+    w.part('Security areas');
+    w.table(w.main, ['Area', 'What it covers', 'Result', 'Open'], areas.map(tile => [tile.label, tile.about, tile.verdict, tile.open + ' of ' + tile.total]), {
+      widths: ['22%', '43%', '20%', '15%']
+    });
+  }
+  if (domains.length) {
+    w.part('Results by product');
+    w.pointing(w.main, ['Product', 'Checks', 'Passed', 'Failed', 'Warning', 'Review', 'Other', 'Pass rate'], domains.map(({
+      name,
+      id,
+      stats
+    }) => [id, name, stats.total, stats.counts.Pass, stats.counts.Fail, stats.counts.Warning, stats.counts.Review, stats.counts.Info + stats.unassessed + stats.other, rate(stats)]), {
+      widths: ['22%']
+    });
+  }
+  const {
+    priorities,
+    more
+  } = ReportBriefing.project(model, {
+    showIndicators: visible('briefing-indicators'),
+    showExposures: visible('briefing-exposures')
+  });
+  if (priorities.length) {
+    const id = w.chapter('Top priorities', 'Start here. These subjects carry the most risk, the most urgent one first.');
+    goals.unshift(['Know what to do first', id]);
+    for (const group of priorities) fullDocumentPriority(w, group);
+    if (more.length) {
+      w.part('Also found');
+      for (const group of more) fullDocumentPriority(w, group);
+    }
+  }
+  const planned = [...['now', 'soon', 'later'].filter(lane => ReportBriefing.laneVisible(overrides, lane)).map(lane => [briefLanes[lane], sorted(open.filter(row => row.effectiveLane === lane))]), ['For other frameworks', sorted(model.elsewhere.filter(row => !row.hidden))]].filter(([, list]) => list.length);
+  if (planned.length) {
+    goals.splice(1, 0, ['See every open check in the order to fix it', w.chapter('Action plan', 'Every open check in the order to work on it. The last column has the number of the check. Look it up there for the steps.')]);
+    for (const [title, list] of planned) {
+      w.part(title + ' · ' + briefCheckCount(list.length));
+      w.pointing(w.main, ['Check', 'Result', 'Severity', 'Effort'], list.map(row => ['check-' + row.instanceId, row.setting || row.checkId, ReportModel.resultLabel(row), capital(row.severity), capital(row.effort)]), {
+        widths: ['48%', '18%', '13%', '12%']
+      });
+    }
+    const left = open.length - planned.filter(([title]) => title !== 'For other frameworks').reduce((n, [, list]) => n + list.length, 0);
+    if (left) w.text(briefCheckCount(left) + ' left out of the plan, because their timing is hidden in this report.');
+  }
+  if (domains.length) {
+    goals.push(['Read about one check or product', w.chapter('Every check in detail', 'Grouped by product, the most urgent product first. In each group, the checks that need attention come before the others.')]);
+    for (const {
+      name,
+      list,
+      id,
+      stats
+    } of domains) {
+      w.part(name, {
+        id,
+        own: true
+      });
+      w.text(briefCheckCount(stats.total) + (stats.scored ? ' · ' + stats.counts.Pass + ' of ' + stats.scored + ' scored checks passed' : '') + (stats.open ? ' · ' + stats.open + ' open' : ''));
+      for (const row of [...sorted(list.filter(attention)), ...sorted(list.filter(row => !attention(row)))]) fullDocumentCheck(w, model, row);
+    }
+  }
+  fullDocumentTenant(w, props, goals);
+
+  // The terms are looked up in the finished text, so only words that a reader meets are explained.
+  const words = fullDocumentTerms.filter(([, pattern]) => pattern.test(body.textContent));
+  if (words.length) {
+    goals.push(['Look up a word', w.chapter('Words used in this report')]);
+    w.table(w.main, ['Word', 'What it means'], words.map(([term,, text]) => [term, text]), {
+      widths: ['28%']
+    });
+  }
+  if (rows.length) {
+    goals.push(['Find a check by its name', w.chapter('Index of checks')]);
+    w.pointing(w.main, ['Check', 'ID', 'Result'], [...rows].sort((x, y) => ReportInventory.compare()(x.setting, y.setting)).map(row => ['check-' + row.instanceId, row.setting || row.checkId, row.checkId, ReportModel.resultLabel(row)]), {
+      widths: ['43%', '30%', '18%']
+    });
+  }
+  w.pointing(table, ['If you want to'], goals.map(([goal, id]) => [id, goal]));
+  const cover = doc.createElement('header'),
+    nav = doc.createElement('nav');
+  cover.className = 'cover';
+  body.before(cover, nav);
+  const logo = data.whiteLabel && (data.reportLogo || data.tenantLogo);
+  if (/^data:image\//.test(logo)) {
+    const img = el(cover, 'img');
+    img.src = logo;
+    img.alt = '';
+  }
+  el(cover, 'p', 'Microsoft 365 security assessment');
+  el(cover, 'h1', company || 'Full report');
+  if (company) el(cover, 'p', 'Full report');
+  const about = el(cover, 'dl');
+  const {
+    assessed
+  } = collection.sections;
+  for (const [label, value] of [['Assessed on', day || 'Date unavailable'], ['Checks', totals.total], ['Services', assessed.join(', ')], ['Focus', model.applicable.join(', ')]]) if (value) {
+    el(about, 'dt', label);
+    el(about, 'dd', value);
+  }
+  const note = el(cover, 'div', null, 'note');
+  el(note, 'p', data.redacted ? 'Names, values and records are left out of this copy.' : 'Private. This document names accounts, settings and evidence. Share it only with people who need it.');
+  el(note, 'p', 'It describes the tenant on the day of the assessment. It does not certify compliance.');
+  el(nav, 'h2', 'Contents');
+  const list = el(nav, 'div');
+  for (const entry of w.entries) {
+    const ul = el(list, 'ul');
+    for (const {
+      id,
+      title
+    } of [entry, ...entry.parts]) {
+      const a = w.link(el(ul, 'li'), id);
+      el(a, 'b', w.number(id));
+      el(a, 'span', title);
+    }
+  }
+  el(nav, 'p', 'The top of every page shows the number and the name of the part that you are in.', 'muted');
+  w.finish();
+}
+
+// The chapters of the full PDF report that describe the tenant and the run itself.
+function fullDocumentTenant(w, props, goals) {
+  const {
+    model,
+    overrides,
+    sections
+  } = props;
+  const {
+    data
+  } = model;
+  const {
+    el,
+    table,
+    listed
+  } = w;
+  const show = key => !overrides?.hiddenElements?.includes('appendix-' + key);
+  const count = ReportAssessment.count;
+  const goal = (text, id) => goals.push([text, id]);
+  const day = t => t == null ? null : new Date(t).toISOString().slice(0, 10);
+  // A part appears only when it has something to say.
+  const titled = (title, pairs) => {
+    if (!pairs.some(([, value]) => value != null && value !== '')) return;
+    w.part(title);
+    w.facts(w.main, pairs);
+  };
+  const labelled = (values, labels) => Object.entries(values || {}).map(([key, value]) => [labels?.[key] || ReportAssessment.label(key), value == null || typeof value === 'object' ? null : String(value)]);
+  const {
+    rows: indicators,
+    hits,
+    state
+  } = ReportBriefing.hunt(model);
+  const signs = indicators.filter(row => !row.hidden);
+  if (signs.length) {
+    goal('See the signs of compromise that were checked', w.chapter('Signs of compromise', {
+      detected: hits.length + ' of ' + briefCheckCount(indicators.length) + ' flagged something. A flag is a reason to look, not proof. Confirm with the people involved whether each event was expected.',
+      inconclusive: 'Some checks could not examine everything, so nothing found is not a clean result.',
+      clear: 'Nothing was found within the scope of these checks. That is not proof that the tenant is uncompromised.'
+    }[state]));
+    for (const row of [...signs.filter(row => hits.includes(row)), ...signs.filter(row => !hits.includes(row))]) fullDocumentCheck(w, model, row);
+  }
+  if (!data.redacted) {
+    goal('See how the tenant is set up', w.chapter('Your tenant', 'What the assessment read about the organization, its accounts and its services.'));
+    const extras = data.reportExtras?.schemaVersion === '1.0' ? data.reportExtras.inventory : null;
+    if (show('tenant')) titled('Directory', labelled({
+      ...data.tenant?.[0],
+      SecurityDefaultsEnabled: extras?.securityDefaultsEnabled ?? data.tenant?.[0]?.SecurityDefaultsEnabled
+    }, tenantLabels.directory));
+    const users = {
+      ...data.users?.[0],
+      ...extras?.users
+    };
+    titled('Accounts', labelled(Object.fromEntries(Object.keys(tenantLabels.accounts).map(key => [key, users[key]])), tenantLabels.accounts));
+    if (show('mfa-coverage')) {
+      const {
+        mfaStats: mfa
+      } = data;
+      if (mfa?.total > 0) titled('How people confirm their sign-in (MFA)', [...Object.entries(tenantLabels.strength).map(([key, label]) => [label, mfa[key] == null ? null : mfa[key] + ' of ' + mfa.total + ' accounts']), ['Administrators', mfa.admins], ['Administrators without MFA', mfa.adminsWithoutMfa], ['Registered but not able to use MFA', mfa.registeredNotCapable], ['Left out because they cannot do MFA', mfa.excluded ? mfa.excluded + (mfa.excludedReasons ? ' (' + mfa.excludedReasons + ')' : '') : null]]);
+      titled('Registration for MFA and password reset', Object.entries(extras?.registration || {}).map(([key, rate]) => [tenantLabels.registration[key] || ReportAssessment.label(key), rate?.known > 0 ? rate.yes + ' of ' + rate.known + ' accounts' + (rate.unknown ? ', ' + rate.unknown + ' unknown' : '') : null]));
+    }
+    // One row for each role, the most powerful one first.
+    const holders = new Map();
+    for (const {
+      RoleName: role,
+      MemberDisplayName: name
+    } of Array.isArray(data['admin-roles']) ? data['admin-roles'] : []) holders.set(role, new Set([...(holders.get(role) || []), name || 'Name not recorded']));
+    const roles = ReportReach.order(holders.keys()).map(RoleName => ({
+      RoleName,
+      MemberDisplayName: [...holders.get(RoleName)].join(' · ')
+    }));
+    for (const [key, title, items, columns] of [['licenses', 'Licenses', data.licenses, {
+      License: 'License',
+      Assigned: 'Assigned',
+      Total: 'Total'
+    }], ['privileged-roles', 'Administrator roles', roles, {
+      RoleName: 'Role',
+      MemberDisplayName: 'Held by'
+    }], ['email-auth', 'Email authentication', data.dns, {
+      Domain: 'Domain',
+      SPF: 'SPF',
+      DKIMStatus: 'DKIM',
+      DMARC: 'DMARC',
+      DMARCPolicy: 'DMARC policy'
+    }]]) {
+      if (!show(key) || !Array.isArray(items) || !items.length) continue;
+      w.part(title);
+      listed(w.main, Object.values(columns), items.map(item => Object.keys(columns).map(k => ReportAssessment.text(item?.[k]) || null)));
+    }
+    titled('Mailboxes', labelled(data.mailboxSummary));
+    titled('Mail flow', labelled(data.mailflowStats, tenantLabels.mailFlow));
+    titled('SharePoint and OneDrive', labelled(data.sharepointConfig, tenantLabels.sharepoint));
+    titled('Devices', labelled(data.deviceStats));
+    if (show('hybrid-sync')) titled('On-premises sync', labelled(data.adHybrid, tenantLabels.sync));
+  }
+  const {
+    policies,
+    label
+  } = CaAnalysis.inventory(model);
+  const names = Array.isArray(data.ca) ? data.ca : [];
+  if (show('ca-policies') && !data.redacted && (policies.length || names.length)) {
+    goal('See what each sign-in policy does', w.chapter('Conditional Access policies', 'These policies decide who can sign in, from where and with what proof.' + (policies.length ? ' Settings that a policy does not use are left out.' : ' The details of each policy are in the interactive report.')));
+    if (policies.length) for (const p of policies) {
+      const a = el(w.main, 'article');
+      el(a, 'h4', p.name);
+      const unused = ['Not configured', 'None', 'Not recorded'];
+      table(a, ['Setting', 'Value'], CaAnalysis.describe(p, label).flatMap(({
+        title,
+        pairs
+      }) => pairs.filter(([, value]) => !unused.includes(value)).map(([key, value]) => [title === 'Policy' || title === key ? key : title + ': ' + key.toLowerCase(), [].concat(value).slice(0, fullDocumentLimit).join('\n')])), {
+        widths: ['34%'],
+        className: 'long'
+      });
+    } else listed(w.main, ['Policy', 'State'], names.map(p => [p.DisplayName, CaAnalysis.states[p.State] || p.State]));
+  }
+  const outside = !data.redacted && sections?.inventory?.some(({
+    set
+  }) => set.id === 'outside-access') ? ReportOutside.build(model) : [];
+  if (outside.length) {
+    goal('See who has access from outside', w.chapter('Outside access', 'Every outside organization or person with a way into the tenant, the most powerful access first.'));
+    listed(w.main, ['Outside party', 'Highest access', 'Ways in', 'Last used'], outside.map(party => [party.name, party.$access, party.$types.join(', '), day(party.$last) || (party.paths.some(p => p.dated) ? 'No use recorded' : 'Not recorded')]), {
+      widths: ['30%', '25%', '30%']
+    });
+    const strong = outside.filter(party => party.$level < 2);
+    // A partner group can hold nearly every role, so only the most powerful ones are named.
+    const most = 12;
+    const allows = p => p.type !== 'Partner group' || typeof p.detail !== 'string' ? p.detail : p.detail.split(' · ').map(part => {
+      const names = ReportReach.order(part.split(', '));
+      return names.length > most + 1 ? names.slice(0, most).join(', ') + ' and ' + (names.length - most) + ' more' : part;
+    }).join(' · ');
+    if (strong.length) {
+      w.part('Access that deserves a closer look');
+      for (const party of strong.slice(0, fullDocumentLimit)) {
+        const a = el(w.main, 'article');
+        el(a, 'h4', party.name);
+        el(a, 'p', party.$access + '. ' + party.$why);
+        listed(a, ['Way in', 'Name', 'What it allows', 'Added', 'Last used'], party.paths.map(p => [p.type, p.name, allows(p), day(p.added), day(p.used)]), {
+          widths: ['14%', '24%', '36%', '13%'],
+          className: 'evidence'
+        });
+      }
+      w.more(w.main, strong.length, 'more parties');
+    }
+  }
+  const value = ReportValue.read(model),
+    {
+      seats,
+      subscriptions,
+      usage
+    } = ReportSeats.read(model);
+  if (value || seats || subscriptions.length || usage) {
+    goal('See which paid features and seats are not used', w.chapter('License use', 'Which features in the licenses are in use, and which seats may not be needed.'));
+    if (value?.features.length) {
+      w.part('Features');
+      if (!value.licensesRead) w.text('The licenses could not be read, so this list can include features that the organization does not own.');
+      listed(w.main, ['Feature', 'Result', 'What was found', 'Effort'], [...value.features].sort((x, y) => fullDocumentUse.indexOf(x.result) - fullDocumentUse.indexOf(y.result)).map(f => [f.name, f.result, f.evidence, f.result === 'In use' ? null : ReportValue.efforts[f.effort]]), {
+        widths: ['28%', '15%', '38%']
+      });
+    }
+    if (seats?.products.length) {
+      w.part('Seats to review');
+      w.text('Look at each seat before you remove it. A shared mailbox, a service account or someone on leave can need its license. An account can count in more than one column.');
+      const n = list => list?.length || 0;
+      listed(w.main, ['Product', 'Seats', 'Not assigned', 'On disabled accounts', 'No sign-in for ' + seats.inactiveDays + ' days'], seats.products.map(p => [p.name, p.seats, p.unassigned || 0, seats.accountsRead ? n(p.disabled) : 'Not checked', seats.accountsRead && seats.signInRead ? n(p.inactive) : 'Not checked']), {
+        widths: ['36%']
+      });
+    }
+    if (subscriptions.length) {
+      w.part('Renewal and end dates');
+      listed(w.main, ['Product', 'Seats', 'What happens', 'Date'], subscriptions.map(item => [item.name + (item.trial ? ' (trial)' : ''), item.seats, ReportSeats.next(item), ReportSeats.day(item.date)]), {
+        widths: ['42%', '12%']
+      });
+    }
+    if (usage?.rows.length) {
+      w.part('Active users');
+      listed(w.main, ['Service', 'Users', 'Active users'], usage.rows.map(row => [row.area + ': ' + row.service, row.users, row.active]), {
+        widths: ['56%']
+      });
+    }
+  }
+  const scores = ReportSecureScore.read(model),
+    differences = ReportSecureScore.differences(model).filter(row => !row.hidden),
+    score = data.score?.[0];
+  if (scores || differences.length || score) {
+    goal('See what Microsoft measures', w.chapter('Microsoft Secure Score', 'Microsoft’s own score for the tenant. It does not count in the pass rates of this report.'));
+    if (score) w.facts(w.main, [['Score', score.Percentage ? score.Percentage + '%' : null], ['Points', score.CurrentScore ? score.CurrentScore + ' of ' + score.MaxScore : null], ['Published', day(ReportInventory.time(score.CreatedDateTime))]]);
+    if (differences.length) {
+      w.part('Different answers');
+      w.text('For these settings, Microsoft and this assessment disagree. One of the two is wrong or measures something else, so check the setting before you act.');
+      w.pointing(w.main, ['Check', 'This assessment', 'Microsoft'], differences.map(row => ['check-' + row.instanceId, row.setting || row.checkId, ReportModel.resultLabel(row), ReportSecureScore.said(row.microsoft)]), {
+        widths: ['38%', '18%']
+      });
+    }
+    for (const area of scores || []) {
+      w.part((area.label || area.id) + ' items');
+      w.text(area.full.length + ' of ' + count(area.items.length, 'item') + ' at full points. Source: ' + area.from + '.');
+      listed(w.main, ['Item', 'Points', 'What Microsoft saw'], [...area.open, ...area.full].map(item => [item.title, ReportSecureScore.number(item.points) + ' of ' + ReportSecureScore.number(item.maxPoints), area.id === 'Devices' && item.exposedDevices != null ? item.exposedDevices + ' of ' + item.devices + ' devices exposed' : item.status]), {
+        widths: ['52%', '15%']
+      });
+    }
+  }
+  const {
+      drift,
+      all: changes
+    } = ReportChanges.index(model),
+    items = data.redacted ? null : ReportInventoryChanges.index(model);
+  if (!data.redacted && (changes.length || items?.all.length)) {
+    goal('See what changed since the last assessment', w.chapter('Changes since the last assessment', [drift?.label && 'Compared with ' + (/^auto_/.test(drift.label) ? 'the previous run' : drift.label), day(ReportInventory.time(drift?.timestamp))].filter(Boolean).join(' · ')));
+    if (drift?.incomplete) w.text('The comparison is incomplete. A missing record may only be unread.');
+    if (items?.all.length) {
+      w.part('Accounts, access and devices');
+      listed(w.main, ['Name', 'Change', 'What changed', 'Details'], items.all.map(row => [row.name, row.change, row.what, [].concat(row.details || []).map(d => ReportInventoryChanges.field(d.field) + ': ' + ReportInventoryChanges.describe(row, d)).join('\n') || row.access]), {
+        widths: ['26%', '12%', '24%'],
+        className: 'long'
+      });
+    }
+    if (changes.length) {
+      w.part('Check results');
+      listed(w.main, ['Check', 'Change', 'Before', 'Now'], changes.map(({
+        change
+      }) => [change.Setting || change.CheckId, ReportChanges.name(change), [ReportModel.statusLabel(change.PreviousStatus), ReportChanges.text(change.PreviousValue)].filter(Boolean).join('\n'), [ReportModel.statusLabel(change.CurrentStatus), ReportChanges.text(change.CurrentValue)].filter(Boolean).join('\n')]), {
+        widths: ['30%', '14%'],
+        className: 'long'
+      });
+    }
+  }
+  const {
+    defs,
+    initial,
+    summary
+  } = ReportCompliance.catalog(model);
+  const mapped = [...defs.values()].map(def => ({
+    def,
+    stats: summary(def.id)
+  })).filter(({
+    stats
+  }) => stats.total);
+  if (mapped.length) {
+    goal('See the results for a standard, such as CIS or NIST', w.chapter('Results by framework', 'How the checks in this report relate to security standards. They cover technical settings in Microsoft 365 only, so a high pass rate is not proof of compliance.'));
+    w.table(w.main, ['Framework', 'Checks', 'Passed', 'Failed', 'Warning', 'Review', 'Pass rate'], mapped.map(({
+      def,
+      stats
+    }) => [def.full || def.id, stats.total, stats.counts.Pass, stats.counts.Fail, stats.counts.Warning, stats.counts.Review, rate(stats)]), {
+      widths: ['40%']
+    });
+    // Control by control only for the standards that matter here. For all of them it is a book of its own.
+    const chosen = [].concat(data.applicableFrameworks || []).filter(id => defs.has(id) && summary(id).total);
+    for (const id of chosen.length ? chosen : [initial].filter(id => id && summary(id).total)) {
+      w.part('Control by control: ' + (defs.get(id).full || id));
+      const {
+        buckets
+      } = ReportCompliance.project(model, {
+        id,
+        mode: 'controls'
+      });
+      table(w.main, ['Control', 'Checks and results'], buckets.map(({
+        key,
+        rows
+      }) => [key || 'Not given', td => {
+        for (const row of rows.filter(row => !row.hidden)) {
+          const p = el(td, 'p');
+          el(p, 'b', ReportModel.resultLabel(row), String(row.status).toLowerCase());
+          p.append(' ');
+          w.link(p, 'check-' + row.instanceId, row.setting || row.checkId);
+        }
+      }]), {
+        widths: ['22%'],
+        className: 'long'
+      });
+    }
+    const sectioned = mapped.map(({
+      def
+    }) => ({
+      def,
+      buckets: def.groupBy ? ReportCompliance.project(model, {
+        id: def.id
+      }).buckets : []
+    })).filter(({
+      buckets
+    }) => buckets.length);
+    if (sectioned.length) w.part('Sections of each framework');
+    for (const {
+      def,
+      buckets
+    } of sectioned) {
+      w.add('h4', def.full || def.id);
+      if (def.desc) w.text(def.desc);
+      w.table(w.main, ['Section', 'Checks', 'Passed', 'Failed', 'Pass rate'], buckets.map(({
+        key,
+        label,
+        stats
+      }) => {
+        const code = ReportCompliance.familyCode(def, key);
+        return [code && code !== label ? code + ' · ' + label : label, stats.total, stats.counts.Pass, stats.counts.Fail, rate(stats)];
+      }), {
+        widths: ['56%']
+      });
+    }
+  }
+  const coverage = ReportCoverage.project(model);
+  goal('Know what the assessment could not see', w.chapter('What was and was not collected', ReportCoverage.headline(coverage) + '. A missing result is not a pass.'));
+  if (coverage.sections.length) table(w.main, ['Section', 'Result', 'Collected in full', 'Missing or limited'], coverage.sections.map(({
+    label,
+    state,
+    collected,
+    gaps,
+    unread
+  }) => [label, ReportCoverage.states[state].label, collected.map(s => s.name).join(', ') || 'None', [...gaps.map(s => s.name + ': ' + ReportCoverage.states[s.state].label.toLowerCase() + (s.reason ? '. ' + s.reason : '')), unread.length && count(unread.length, 'check') + ' not assessed'].filter(Boolean).join('\n') || 'Nothing']), {
+    widths: ['17%', '15%', '32%'],
+    className: 'long'
+  });
+  if (coverage.sections.length) for (const [title, list] of [['Not in this run', coverage.missing], ['Optional sections that were not requested', coverage.optional]]) if (list.length) w.text(title + ': ' + list.join(', ') + '.');
+  const waiting = ReportSetup.groups(model, coverage.unread);
+  if (waiting.steps.length) {
+    w.part('Steps that fill the gaps');
+    for (const {
+      step,
+      rows
+    } of waiting.steps) {
+      const a = el(w.main, 'article');
+      el(a, 'h4', step.title);
+      el(a, 'p', step.action + ' This gives ' + count(rows.length, 'check') + ' a result.');
+      if (step.command) el(a, 'pre', step.command);
+      if (step.role) el(a, 'p', 'Who can do it: ' + step.role);
+    }
+  }
+  if (model.warnings.length) {
+    w.part('Notes about the sources');
+    const ul = el(w.main, 'ul');
+    for (const text of model.warnings) el(ul, 'li', text);
+  }
+  const printed = ['roles', 'licenses'];
+  const long = data.redacted ? [] : (sections?.inventory || []).filter(({
+    set
+  }) => !set.joined && !printed.includes(set.id)).map(({
+    set,
+    src
+  }) => [set.label, ReportInventory.count(model, src, set.keep)]);
+  if (long.length) {
+    w.part('Lists that are not in this document');
+    w.text('These lists are too long to read on paper. The interactive report has them under Tenant, where you can search and filter them.');
+    table(w.main, ['List', 'Records'], long.map(([label, n]) => [label, n?.toLocaleString()]), {
+      widths: ['70%']
+    });
+  }
+  if (model.sources.length) {
+    w.part('Source files');
+    table(w.main, ['File', 'State', 'Records'], model.sources.map(s => [s.fileName, s.availability, s.rowCount]), {
+      widths: ['60%'],
+      className: 'evidence'
+    });
+  }
+}
+const fullDocumentUse = ['Not in use', 'Partly set up', 'In use', 'Not verified'];
+
+// Words that a reader outside IT may not know, explained in the full PDF report. Each entry
+// has the term, the text that shows it is used, and one plain explanation.
+const fullDocumentTerms = [['Administrator role', /\b(Global|Security|Exchange|SharePoint|Intune|User|Privileged Role|Application|Compliance) Administrator\b/, 'Rights to manage part of Microsoft 365. Global Administrator is the most powerful role and can change everything.'], ['App permission, delegated permission', /\b(application|app|delegated) permissions?\b/i, 'What an app may do. A delegated permission works only for a person who is signed in. An app permission works on its own, for the whole organization.'], ['Audit log', /\baudit(ing)?\b/i, 'The record of who did what in Microsoft 365. It is needed to find out what happened after an incident.'], ['Authentication strength', /\bauthentication strength\b/i, 'A setting that says which sign-in methods are good enough, such as only methods that cannot be phished.'], ['Baseline', /\bbaseline\b/i, 'A saved set of results or recommended settings that later results are compared with.'], ['CIS', /\bCIS\b/, 'The Center for Internet Security. It publishes widely used lists of recommended settings, called benchmarks.'], ['CMMC', /\bCMMC\b/, 'The security standard for companies that work for the United States Department of Defense.'], ['Compliance policy', /\bcompliance polic(y|ies)\b/i, 'Rules that a device has to meet, such as encryption and current updates, before it counts as safe.'], ['Conditional Access', /\bConditional Access\b/, 'Rules in Microsoft Entra that decide who can sign in, from where, on which device and with what proof.'], ['Connector', /\bconnectors?\b/i, 'A setting that sends mail between Microsoft 365 and another mail system along a fixed route.'], ['Consent', /\bconsent\b/i, 'Approval for an app to use data in Microsoft 365. Attackers trick people into approving harmful apps.'], ['Device code flow', /\bdevice code\b/i, 'A way to sign in on one device by typing a code on another. Attackers misuse it for phishing.'], ['Direct Send', /\bdirect ?send\b/i, 'A way for printers and apps to send mail inside the organization without signing in.'], ['DKIM', /\bDKIM\b/, 'A signature on outgoing mail. It lets the receiver check that a message comes from your domain and was not changed.'], ['DLP (data loss prevention)', /\bDLP\b|\bdata loss prevention\b/i, 'Rules that spot sensitive data, such as card numbers, and warn or block when it is about to leave.'], ['DMARC', /\bDMARC\b/, 'A public setting that tells other mail systems what to do with mail that claims to come from your domain and fails the SPF and DKIM checks.'], ['Emergency access account', /\b(emergency access|break[- ]?glass)\b/i, 'A spare administrator account for the case that nobody can sign in the normal way. It is also called a break-glass account.'], ['Enterprise app, service principal', /\b(enterprise app(lication)?s?|service principals?)\b/i, 'The identity that an app has in your tenant. It can hold permissions like an account does.'], ['Forwarding', /\bforward(s|ing|ed)?\b/i, 'Mail that is passed on automatically to another address. Forwarding to an outside address can leak data.'], ['Guest', /\bguests?\b/i, 'A person from outside the organization who was invited and has an account in your tenant.'], ['Intune', /\bIntune\b/, 'Microsoft’s service to manage computers and phones.'], ['Legacy authentication', /\b(legacy auth(entication)?|basic auth(entication)?|legacy protocols?)\b/i, 'Older ways to sign in that cannot ask for a second proof. A stolen password is enough to get in.'], ['MFA (multifactor authentication)', /\bMFA\b|\bmulti-?factor\b/i, 'Signing in with a second proof next to the password, such as a phone prompt or a security key.'], ['Microsoft Defender', /\bDefender\b/, 'Microsoft’s family of products that find and stop attacks on mail, devices, apps and accounts.'], ['Microsoft Entra ID', /\bEntra\b/, 'The service that holds the accounts and handles every sign-in. It was called Azure Active Directory.'], ['Microsoft Graph', /\bMicrosoft Graph\b|\bGraph\b/, 'The interface that apps and scripts use to read and change data in Microsoft 365.'], ['MTA-STS', /\bMTA-?STS\b/i, 'A setting that makes other mail systems use an encrypted connection when they deliver mail to you.'], ['Named location', /\bnamed locations?\b/i, 'A list of known networks or countries that sign-in rules can refer to.'], ['NIST', /\bNIST\b/, 'The United States National Institute of Standards and Technology. Its security standards are used around the world.'], ['Phishing-resistant sign-in', /\bphish(ing)?-?resistant\b/i, 'A sign-in method that a fake website cannot copy, such as a passkey, Windows Hello or a security key.'], ['PIM (Privileged Identity Management)', /\bPIM\b|\bPrivileged Identity Management\b/, 'A feature that gives administrator rights only for a short time and only on request.'], ['PowerShell', /\bPowerShell\b/, 'A command tool that administrators use to change settings that have no button in a portal.'], ['Purview', /\bPurview\b/, 'Microsoft’s products to classify, protect and keep data, and to investigate.'], ['Report-only', /\breport-only\b/i, 'A sign-in rule that is only being tested. It records what it would do and blocks nothing.'], ['Retention', /\bretention\b/i, 'Rules on how long mail, chats and files are kept before they are deleted.'], ['Safe Links, Safe Attachments', /\bSafe (Links|Attachments)\b/i, 'Defender features that check a link when someone clicks it, and open an attachment in a safe place before it is delivered.'], ['Secure Score', /\bSecure Score\b/, 'Microsoft’s own points score for the security settings of a tenant.'], ['Security defaults', /\bsecurity defaults\b/i, 'One switch that turns on Microsoft’s basic protection, for organizations that do not use Conditional Access.'], ['Sensitivity label', /\bsensitivity labels?\b/i, 'A label such as Confidential on a file or message. It can encrypt the content and limit who opens it.'], ['SPF', /\bSPF\b/, 'A public list of the systems that may send mail for your domain.'], ['SSPR (self-service password reset)', /\bSSPR\b|\bself-service password reset\b/i, 'A feature that lets people reset their own password after they prove who they are.'], ['Tenant', /\btenant\b/i, 'Your organization’s own space in Microsoft 365, with its accounts, settings and data.'], ['Transport rule, mail flow rule', /\b(transport|mail flow) rules?\b/i, 'A rule for all mail in the organization, such as adding a warning or sending a copy.'], ['ZAP (zero-hour auto purge)', /\bZAP\b|\bzero-hour auto purge\b/i, 'A feature that removes harmful messages from mailboxes after they were delivered.']];
+
 // The in-report how-to. It names only the pages this run produced, and lists the
 // rest with what would add them, so a reader never looks for a missing tab.
 const guidePages = {
@@ -13105,7 +14032,7 @@ const guideSteps = [{
   text: /*#__PURE__*/React.createElement(React.Fragment, null, "On ", /*#__PURE__*/React.createElement("b", null, "Findings"), ", open the ", /*#__PURE__*/React.createElement("b", null, "Actions"), " tab to assign owners, record tickets and adjust the timing.")
 }, {
   title: 'Save your work',
-  text: /*#__PURE__*/React.createElement(React.Fragment, null, "Choose ", /*#__PURE__*/React.createElement("b", null, "Export"), ", then ", /*#__PURE__*/React.createElement("b", null, "Save working copy"), ". Your plan and decisions are lost when you close the report unless you save a copy. To share the results, send the ", /*#__PURE__*/React.createElement("b", null, "Client summary"), " with the full report. It has the top priorities and next steps.")
+  text: /*#__PURE__*/React.createElement(React.Fragment, null, "Choose ", /*#__PURE__*/React.createElement("b", null, "Export"), ", then ", /*#__PURE__*/React.createElement("b", null, "Save working copy"), ". Your plan and decisions are lost when you close the report unless you save a copy. To share the results, send the ", /*#__PURE__*/React.createElement("b", null, "Client summary"), " with the full report. It has the top priorities and next steps. For someone who prefers a document to read from front to back, print the ", /*#__PURE__*/React.createElement("b", null, "Full PDF report"), ".")
 }];
 
 // Where a page sits when it is not an entry of its own in the menu.
@@ -16759,7 +17686,7 @@ function PlanDecisions({
     }, "Remove decision")));
   }));
 }
-
+const printText = value => '"' + String(value).replace(/[^\w .,:·-]/gu, c => '\\' + c.codePointAt(0).toString(16) + ' ') + '"';
 // Header and footer of every printed page. Browsers without margin boxes leave them out,
 // so the same facts also stand at the start of the page.
 function printMargins(model, {
@@ -16768,7 +17695,6 @@ function printMargins(model, {
   const {
     data
   } = model;
-  const text = value => '"' + String(value).replace(/[^\w .,:·-]/gu, c => '\\' + c.codePointAt(0).toString(16) + ' ') + '"';
   const date = /^\d{4}-\d\d-\d\d/.exec(data.assessedAt || '')?.[0];
   const version = data.reportExtras?.run?.toolVersion;
   // The page names the product only when the report is not white label.
@@ -16779,7 +17705,44 @@ function printMargins(model, {
     'top-right': date && 'Assessed ' + date,
     'bottom-left': tool
   };
-  return '@page {margin:16mm 13mm;' + Object.entries(boxes).filter(([, value]) => value).map(([box, value]) => '@' + box + '{content:' + text(value) + ';font:8pt "Segoe UI",system-ui,sans-serif;color:#394b61}').join('') + '@bottom-right{content:"Page " counter(page) " of " counter(pages);font:8pt "Segoe UI",system-ui,sans-serif;color:#394b61}}';
+  return '@page {margin:16mm 13mm;' + Object.entries(boxes).filter(([, value]) => value).map(([box, value]) => '@' + box + '{content:' + printText(value) + ';font:8pt "Segoe UI",system-ui,sans-serif;color:#394b61}').join('') + '@bottom-right{content:"Page " counter(page) " of " counter(pages);font:8pt "Segoe UI",system-ui,sans-serif;color:#394b61}}';
+}
+
+// What every printed document is made of. A table cell can be text, or a function that fills it.
+function printWriter(doc) {
+  const el = (parent, tag, value, className) => {
+    const node = doc.createElement(tag);
+    if (value != null) node.textContent = String(value);
+    if (className) node.className = className;
+    parent.append(node);
+    return node;
+  };
+  const table = (parent, titles, rows, {
+    widths = [],
+    className
+  } = {}) => {
+    const node = el(parent, 'table', null, className),
+      head = el(el(node, 'thead'), 'tr'),
+      body = el(node, 'tbody');
+    titles.forEach((title, i) => {
+      const th = el(head, 'th', title);
+      if (widths[i]) th.style.width = widths[i];
+    });
+    for (const values of rows) {
+      const tr = el(body, 'tr');
+      for (const value of values) {
+        if (typeof value === 'function') value(el(tr, 'td'));else el(tr, 'td', value ?? '—');
+      }
+    }
+    return node;
+  };
+  return {
+    el,
+    table
+  };
+}
+function printDecision(signed) {
+  return [ReportModel.decisionNames(signed).join(' · '), signed.justification, 'Evidence: ' + (signed.evidence || '—'), signed.type === 'AcceptedRisk' && 'Accepted while: ' + ReportModel.decisionRule(signed), 'Approved by ' + signed.approvedBy + ' on ' + signed.approvedAt + '. Expires ' + signed.expiresAt + '.'].filter(Boolean).join('\n');
 }
 
 // Render a fresh print document, so page limits, collapsed sections, dialog
@@ -16796,31 +17759,12 @@ function technicalReport(doc, {
   everyCheck = false,
   mappings = false
 } = {}) {
-  const el = (parent, tag, value, className) => {
-    const node = doc.createElement(tag);
-    if (value != null) node.textContent = String(value);
-    if (className) node.className = className;
-    parent.append(node);
-    return node;
-  };
+  const {
+    el,
+    table: addTable
+  } = printWriter(doc);
   doc.title = full ? 'Security assessment findings' : 'Selected assessment findings';
   el(doc.head, 'style', [printMargins(model), 'body{font:9.5pt/1.45 "Segoe UI",system-ui,sans-serif;overflow-wrap:anywhere;color:#162638;margin:0}', 'article{border-top:1px solid #aab3be;margin:0 0 .9rem;padding-top:.6rem} h1,h2,h3,h4,article>small{break-after:avoid}', 'h1{font-size:19pt;line-height:1.15;margin:0 0 .3rem} h2{font-size:13.5pt;margin:1.5rem 0 .5rem} h3{font-size:11pt;margin:0}', 'h4{font-size:9.5pt;margin:.6rem 0 0} p{margin:.3rem 0;white-space:pre-wrap}', 'table{border-collapse:collapse;width:100%;table-layout:fixed;margin:.4rem 0} thead{display:table-header-group}', 'th,td{border:1px solid #bac8d1;text-align:left;vertical-align:top;padding:.25rem .4rem;white-space:pre-wrap} th{background:#eef3f5}', 'tr{break-inside:avoid} .long tr{break-inside:auto} small{color:#394b61} .totals{font-size:11pt} .fail{color:#a12d22} .warning{color:#80480a} .review{color:#5d35a0}'].join(''));
-  const addTable = (parent, titles, rows, {
-    widths = [],
-    className
-  } = {}) => {
-    const table = el(parent, 'table', null, className),
-      head = el(el(table, 'thead'), 'tr'),
-      body = el(table, 'tbody');
-    titles.forEach((title, i) => {
-      const th = el(head, 'th', title);
-      if (widths[i]) th.style.width = widths[i];
-    });
-    for (const values of rows) {
-      const tr = el(body, 'tr');
-      for (const value of values) el(tr, 'td', value ?? '—');
-    }
-  };
   const {
     body
   } = doc;
@@ -16878,10 +17822,9 @@ function technicalReport(doc, {
       el(a, 'h4', key);
       el(a, 'p', text(value));
     }
-    const signed = row.decision;
-    if (signed) {
+    if (row.decision) {
       el(a, 'h4', 'Assessor decision');
-      el(a, 'p', [ReportModel.decisionNames(signed).join(' · '), signed.justification, 'Evidence: ' + (signed.evidence || '—'), signed.type === 'AcceptedRisk' && 'Accepted while: ' + ReportModel.decisionRule(signed), 'Approved by ' + signed.approvedBy + ' on ' + signed.approvedAt + '. Expires ' + signed.expiresAt + '.'].filter(Boolean).join('\n'));
+      el(a, 'p', printDecision(row.decision));
     }
     const links = (row.references || []).map(ref => ref.url).filter(url => /^https:\/\//i.test(url));
     if (links.length) el(a, 'p', links.join('\n'));
@@ -16973,7 +17916,9 @@ function printDocument(name, fill, notify) {
   const frame = document.createElement('iframe');
   frame.setAttribute('title', 'Print preview');
   frame.dataset.transient = 'true';
-  frame.style.cssText = 'position:fixed;width:1px;height:1px;left:-20px;top:0;border:none';
+  // As wide as paper: the browser also lays the document out for the frame, and a narrow
+  // frame gives every letter its own line. That took seconds for a large tenant.
+  frame.style.cssText = 'position:fixed;width:800px;height:1px;left:-820px;top:0;border:none';
   document.body.append(frame);
   const title = document.title;
   try {
@@ -17070,12 +18015,13 @@ const ReportReach = (() => {
   // A reader role looks and changes nothing, so it does not administer the tenant.
   const reader = role => /\breaders?$/i.test(ReportAssessment.text(role).trim());
   const highest = ['Global', 'Privileged Role', 'Privileged Authentication', 'Security', 'Conditional Access', 'Application', 'Cloud Application', 'Hybrid Identity', 'Exchange', 'SharePoint', 'Intune', 'User', 'Authentication', 'Helpdesk'].map(name => name + ' Administrator');
+  // Roles without duplicates, the most powerful first.
+  const rank = role => reader(role) ? 99 : highest.indexOf(role) < 0 ? 50 : highest.indexOf(role);
+  const order = names => [...new Set(names)].sort((a, b) => rank(a) - rank(b) || ReportInventory.collator.compare(a, b));
   // The directory roles of an account, the most powerful first. An eligible role has to be activated before it works.
   function roles(model) {
     const all = new Map();
     for (const r of read(model, '04-Admin-Roles.csv') || []) for (const key of new Set([lower(r.MemberUPN), lower(r.MemberId)])) if (r.RoleName) add(all, key, r);
-    const rank = role => reader(role) ? 99 : highest.indexOf(role) < 0 ? 50 : highest.indexOf(role);
-    const order = names => [...new Set(names)].sort((a, b) => rank(a) - rank(b) || ReportInventory.collator.compare(a, b));
     return row => {
       const held = all.get(lower(row.UserPrincipalName)) || all.get(lower(row.ObjectId)) || [];
       const later = r => /^eligible$/i.test(r.AssignmentType || '');
@@ -17226,6 +18172,7 @@ const ReportReach = (() => {
     ownDomains,
     directory,
     roles,
+    order,
     reader,
     empty,
     json,
@@ -17367,6 +18314,25 @@ const ReportSecureScore = (() => {
     maxPoints,
     answer
   }) => [status, answer === 'unknown' ? 'no points, because Microsoft did not measure it' : number(points) + ' of ' + number(maxPoints) + ' points'].filter(Boolean).join(' · ');
+  // Worth telling when Microsoft's answer adds something: it differs, or the check needs a person.
+  function note(row) {
+    const found = answer(row);
+    if (!found) return null;
+    const {
+        agreement,
+        title,
+        reason
+      } = found,
+      known = agreement === 'known' && reason;
+    if (agreement !== 'differs' && !known && row.status !== 'Review') return null;
+    return {
+      title,
+      said: said(found),
+      url: link(found.url),
+      heading: agreement === 'differs' ? 'Microsoft gives a different answer' : known ? 'Why Microsoft gives a different answer' : 'What Microsoft says',
+      text: (known ? reason : agreement === 'differs' ? 'One of the two is wrong or measures something else. Check the setting before you act.' : 'Use it as a hint. It does not decide this check.') + ' Microsoft can be days behind after a change.'
+    };
+  }
   return {
     read,
     left,
@@ -17374,27 +18340,25 @@ const ReportSecureScore = (() => {
     link,
     answer,
     differences,
-    said
+    said,
+    note
   };
 })();
-
-// Shown in a finding when Microsoft's answer adds something: it differs, or the check needs a person.
 function MicrosoftAnswer({
   row
 }) {
-  const found = ReportSecureScore.answer(row);
-  if (!found) return null;
+  const note = ReportSecureScore.note(row);
+  if (!note) return null;
   const {
-      agreement,
-      title,
-      reason
-    } = found,
-    url = ReportSecureScore.link(found.url);
-  const known = agreement === 'known' && reason;
-  if (agreement !== 'differs' && !known && row.status !== 'Review') return null;
+    heading,
+    title,
+    said,
+    text,
+    url
+  } = note;
   return /*#__PURE__*/React.createElement("section", {
     className: "ex-note"
-  }, /*#__PURE__*/React.createElement("h3", null, agreement === 'differs' ? 'Microsoft gives a different answer' : known ? 'Why Microsoft gives a different answer' : 'What Microsoft says'), /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, title), /*#__PURE__*/React.createElement("br", null), ReportSecureScore.said(found)), /*#__PURE__*/React.createElement("p", null, known ? reason : agreement === 'differs' ? 'One of the two is wrong or measures something else. Check the setting before you act.' : 'Use it as a hint. It does not decide this check.', " Microsoft can be days behind after a change."), url && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("a", {
+  }, /*#__PURE__*/React.createElement("h3", null, heading), /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, title), /*#__PURE__*/React.createElement("br", null), said), /*#__PURE__*/React.createElement("p", null, text), url && /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("a", {
     href: url,
     target: "_blank",
     rel: "noreferrer"

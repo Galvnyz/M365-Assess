@@ -274,6 +274,11 @@ function ExportPanel(props) {
           </>}>
           <p>One page for leadership: pass rates, where to start and what the assessment could not see.</p>
         </ExportRow>
+        <ExportRow icon="records" title="Full PDF report" tag={tag('Private · Names the company, accounts and evidence')}
+          actions={button('Full PDF report','Print / PDF',() => print(ReportDelivery.fileName(model,'Full-Report',''),doc => fullDocument(doc,props)))}>
+          <p>One long document for people who prefer to read from front to back: the priorities, every check with its evidence and how to fix it,
+            the tenant details, results by framework and an explanation of the terms.</p>
+        </ExportRow>
         <ExportRow icon="browser" title="Full report to share" tag={tag(contents())}
           actions={button('Full report to share','HTML',() => saveCopy(true),blocked)}>
           <p>This interactive report with your decisions, timing and hidden items. Owners, tickets, notes, account reviews and SharePoint tasks are left out.</p>

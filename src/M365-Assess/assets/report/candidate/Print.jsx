@@ -1,8 +1,8 @@
+const printText = value => '"' + String(value).replace(/[^\w .,:·-]/gu, c => '\\' + c.codePointAt(0).toString(16) + ' ') + '"';
 // Header and footer of every printed page. Browsers without margin boxes leave them out,
 // so the same facts also stand at the start of the page.
 function printMargins(model, {company = true} = {}) {
   const {data} = model;
-  const text = value => '"' + String(value).replace(/[^\w .,:·-]/gu, c => '\\' + c.codePointAt(0).toString(16) + ' ') + '"';
   const date = /^\d{4}-\d\d-\d\d/.exec(data.assessedAt || '')?.[0];
   const version = data.reportExtras?.run?.toolVersion;
   // The page names the product only when the report is not white label.
@@ -14,8 +14,36 @@ function printMargins(model, {company = true} = {}) {
     'bottom-left':tool,
   };
   return '@page {margin:16mm 13mm;' + Object.entries(boxes).filter(([,value]) => value).map(([box,value]) =>
-    '@' + box + '{content:' + text(value) + ';font:8pt "Segoe UI",system-ui,sans-serif;color:#394b61}').join('') +
+    '@' + box + '{content:' + printText(value) + ';font:8pt "Segoe UI",system-ui,sans-serif;color:#394b61}').join('') +
     '@bottom-right{content:"Page " counter(page) " of " counter(pages);font:8pt "Segoe UI",system-ui,sans-serif;color:#394b61}}';
+}
+
+// What every printed document is made of. A table cell can be text, or a function that fills it.
+function printWriter(doc) {
+  const el = (parent,tag,value,className) => {
+    const node = doc.createElement(tag);
+    if (value != null) node.textContent = String(value);
+    if (className) node.className = className;
+    parent.append(node);
+    return node;
+  };
+  const table = (parent, titles, rows, {widths = [], className} = {}) => {
+    const node = el(parent,'table',null,className), head = el(el(node,'thead'),'tr'), body = el(node,'tbody');
+    titles.forEach((title,i) => { const th = el(head,'th',title); if (widths[i]) th.style.width = widths[i]; });
+    for (const values of rows) {
+      const tr = el(body,'tr');
+      for (const value of values) {
+        if (typeof value === 'function') value(el(tr,'td')); else el(tr,'td',value ?? '—');
+      }
+    }
+    return node;
+  };
+  return {el, table};
+}
+function printDecision(signed) {
+  return [ReportModel.decisionNames(signed).join(' · '),signed.justification,'Evidence: ' + (signed.evidence || '—'),
+    signed.type === 'AcceptedRisk' && 'Accepted while: ' + ReportModel.decisionRule(signed),
+    'Approved by ' + signed.approvedBy + ' on ' + signed.approvedAt + '. Expires ' + signed.expiresAt + '.'].filter(Boolean).join('\n');
 }
 
 // Render a fresh print document, so page limits, collapsed sections, dialog
@@ -24,13 +52,7 @@ function printMargins(model, {company = true} = {}) {
 // and framework codes stay out unless asked for: printing both in full for every check
 // turned 111 checks into 455 pages.
 function technicalReport(doc, {model,plan = {},overrides}, items, {full = false, everyCheck = false, mappings = false} = {}) {
-  const el = (parent,tag,value,className) => {
-    const node = doc.createElement(tag);
-    if (value != null) node.textContent = String(value);
-    if (className) node.className = className;
-    parent.append(node);
-    return node;
-  };
+  const {el, table:addTable} = printWriter(doc);
   doc.title = full ? 'Security assessment findings' : 'Selected assessment findings';
   el(doc.head,'style',[
     printMargins(model),'body{font:9.5pt/1.45 "Segoe UI",system-ui,sans-serif;overflow-wrap:anywhere;color:#162638;margin:0}',
@@ -41,14 +63,6 @@ function technicalReport(doc, {model,plan = {},overrides}, items, {full = false,
     'th,td{border:1px solid #bac8d1;text-align:left;vertical-align:top;padding:.25rem .4rem;white-space:pre-wrap} th{background:#eef3f5}',
     'tr{break-inside:avoid} .long tr{break-inside:auto} small{color:#394b61} .totals{font-size:11pt} .fail{color:#a12d22} .warning{color:#80480a} .review{color:#5d35a0}'
   ].join(''));
-  const addTable = (parent, titles, rows, {widths = [], className} = {}) => {
-    const table = el(parent,'table',null,className), head = el(el(table,'thead'),'tr'), body = el(table,'tbody');
-    titles.forEach((title,i) => { const th = el(head,'th',title); if (widths[i]) th.style.width = widths[i]; });
-    for (const values of rows) {
-      const tr = el(body,'tr');
-      for (const value of values) el(tr,'td',value ?? '—');
-    }
-  };
   const {body} = doc;
   const names = new Map((model.data.frameworks || []).map(def => [def.frameworkId || def.id, def.label || def.full]));
   const severities = ['critical','high','medium','low'];
@@ -94,12 +108,9 @@ function technicalReport(doc, {model,plan = {},overrides}, items, {full = false,
       el(a,'h4',key);
       el(a,'p',text(value));
     }
-    const signed = row.decision;
-    if (signed) {
+    if (row.decision) {
       el(a,'h4','Assessor decision');
-      el(a,'p',[ReportModel.decisionNames(signed).join(' · '),signed.justification,'Evidence: ' + (signed.evidence || '—'),
-        signed.type === 'AcceptedRisk' && 'Accepted while: ' + ReportModel.decisionRule(signed),
-        'Approved by ' + signed.approvedBy + ' on ' + signed.approvedAt + '. Expires ' + signed.expiresAt + '.'].filter(Boolean).join('\n'));
+      el(a,'p',printDecision(row.decision));
     }
     const links = (row.references || []).map(ref => ref.url).filter(url => /^https:\/\//i.test(url));
     if (links.length) el(a,'p',links.join('\n'));
@@ -189,7 +200,9 @@ function printDocument(name, fill, notify) {
   const frame = document.createElement('iframe');
   frame.setAttribute('title','Print preview');
   frame.dataset.transient = 'true';
-  frame.style.cssText = 'position:fixed;width:1px;height:1px;left:-20px;top:0;border:none';
+  // As wide as paper: the browser also lays the document out for the frame, and a narrow
+  // frame gives every letter its own line. That took seconds for a large tenant.
+  frame.style.cssText = 'position:fixed;width:800px;height:1px;left:-820px;top:0;border:none';
   document.body.append(frame);
   const title = document.title;
   try {

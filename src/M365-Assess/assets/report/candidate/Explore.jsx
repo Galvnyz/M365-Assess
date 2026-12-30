@@ -88,21 +88,22 @@ const ReportExplore = (() => {
   return {index, select, labels:{...labels, controlId:'Controls', sequence:'Timing'}, filterNames, lanes, sequence, csv, download};
 })();
 
-// Shared with the report guide.
+// Shared with the report guide and the full PDF report.
+const resultMeanings = [
+  ['Pass','The setting met the check.'],
+  ['Fail','The setting fell short of the recommendation.'],
+  ['Warning','Evaluate the potential issue in your environment.'],
+  ['Review','Someone needs to verify the result manually.'],
+  ['Info','Provided for context and excluded from scores.'],
+  ['Not collected','The data for this check could not be read, so there is no result. The reason is shown with the check.'],
+  ['Unknown','Data was read, but it was not enough to settle the result.'],
+  ['Accepted risk, Attested','An assessor signed off this result. It leaves the open work but keeps its status and still counts in scores. If the sign-off has lapsed, the label says why.'],
+  ['Unassessed','Not collected, unknown, skipped, unlicensed or inapplicable checks are excluded from the observed pass rate.'],
+];
 function ResultKey() {
   return <>
     <p><strong>Status</strong> shows what the assessment found. <strong>Severity</strong> describes the importance of the check, even when it passes. <strong>Timing</strong> suggests when to act.</p>
-    <dl>
-      <div><dt>Pass</dt><dd>The setting met the check.</dd></div>
-      <div><dt>Fail</dt><dd>The setting fell short of the recommendation.</dd></div>
-      <div><dt>Warning</dt><dd>Evaluate the potential issue in your environment.</dd></div>
-      <div><dt>Review</dt><dd>Someone needs to verify the result manually.</dd></div>
-      <div><dt>Info</dt><dd>Provided for context and excluded from scores.</dd></div>
-      <div><dt>Not collected</dt><dd>The data for this check could not be read, so there is no result. The reason is shown with the check.</dd></div>
-      <div><dt>Unknown</dt><dd>Data was read, but it was not enough to settle the result.</dd></div>
-      <div><dt>Accepted risk, Attested</dt><dd>An assessor signed off this result. It leaves the open work but keeps its status and still counts in scores. If the sign-off has lapsed, the label says why.</dd></div>
-      <div><dt>Unassessed</dt><dd>Not collected, unknown, skipped, unlicensed or inapplicable checks are excluded from the observed pass rate.</dd></div>
-    </dl>
+    <dl>{resultMeanings.map(([label, text]) => <div key={label}><dt>{label}</dt><dd>{text}</dd></div>)}</dl>
   </>;
 }
 
