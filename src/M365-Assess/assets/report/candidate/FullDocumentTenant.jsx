@@ -42,9 +42,14 @@ function fullDocumentTenant(w, props, goals) {
       titled('Registration for MFA and password reset',Object.entries(extras?.registration || {}).map(([key,rate]) => [tenantLabels.registration[key] || ReportAssessment.label(key),
         rate?.known > 0 ? rate.yes + ' of ' + rate.known + ' accounts' + (rate.unknown ? ', ' + rate.unknown + ' unknown' : '') : null]));
     }
+    // One row for each role, the most powerful one first.
+    const holders = new Map();
+    for (const {RoleName:role, MemberDisplayName:name} of Array.isArray(data['admin-roles']) ? data['admin-roles'] : [])
+      holders.set(role,new Set([...(holders.get(role) || []),name || 'Name not recorded']));
+    const roles = ReportReach.order(holders.keys()).map(RoleName => ({RoleName, MemberDisplayName:[...holders.get(RoleName)].join(' · ')}));
     for (const [key, title, items, columns] of [
       ['licenses','Licenses',data.licenses,{License:'License',Assigned:'Assigned',Total:'Total'}],
-      ['privileged-roles','Administrator roles',data['admin-roles'],{RoleName:'Role',MemberDisplayName:'Held by'}],
+      ['privileged-roles','Administrator roles',roles,{RoleName:'Role',MemberDisplayName:'Held by'}],
       ['email-auth','Email authentication',data.dns,{Domain:'Domain',SPF:'SPF',DKIMStatus:'DKIM',DMARC:'DMARC',DMARCPolicy:'DMARC policy'}],
     ]) {
       if (!show(key) || !Array.isArray(items) || !items.length) continue;
@@ -78,13 +83,19 @@ function fullDocumentTenant(w, props, goals) {
     listed(w.main,['Outside party','Highest access','Ways in','Last used'],outside.map(party => [party.name,party.$access,party.$types.join(', '),
       day(party.$last) || (party.paths.some(p => p.dated) ? 'No use recorded' : 'Not recorded')]),{widths:['30%','25%','30%']});
     const strong = outside.filter(party => party.$level < 2);
+    // A partner group can hold nearly every role, so only the most powerful ones are named.
+    const most = 12;
+    const allows = p => p.type !== 'Partner group' || typeof p.detail !== 'string' ? p.detail : p.detail.split(' · ').map(part => {
+      const names = ReportReach.order(part.split(', '));
+      return names.length > most + 1 ? names.slice(0,most).join(', ') + ' and ' + (names.length - most) + ' more' : part;
+    }).join(' · ');
     if (strong.length) {
       w.part('Access that deserves a closer look');
       for (const party of strong.slice(0,fullDocumentLimit)) {
         const a = el(w.main,'article');
         el(a,'h4',party.name);
         el(a,'p',party.$access + '. ' + party.$why);
-        listed(a,['Way in','Name','What it allows','Added','Last used'],party.paths.map(p => [p.type,p.name,p.detail,day(p.added),day(p.used)]),{widths:['17%','22%','31%','15%'],className:'evidence'});
+        listed(a,['Way in','Name','What it allows','Added','Last used'],party.paths.map(p => [p.type,p.name,allows(p),day(p.added),day(p.used)]),{widths:['14%','24%','36%','13%'],className:'evidence'});
       }
       w.more(w.main,strong.length,'more parties');
     }
@@ -135,7 +146,7 @@ function fullDocumentTenant(w, props, goals) {
 
   const {drift, all:changes} = ReportChanges.index(model), items = data.redacted ? null : ReportInventoryChanges.index(model);
   if (!data.redacted && (changes.length || items?.all.length)) {
-    goal('See what changed since the last assessment',w.chapter('Changes since the last assessment',[drift?.label && 'Compared with ' + drift.label,day(ReportInventory.time(drift?.timestamp))].filter(Boolean).join(' · ')));
+    goal('See what changed since the last assessment',w.chapter('Changes since the last assessment',[drift?.label && 'Compared with ' + (/^auto_/.test(drift.label) ? 'the previous run' : drift.label),day(ReportInventory.time(drift?.timestamp))].filter(Boolean).join(' · ')));
     if (drift?.incomplete) w.text('The comparison is incomplete. A missing record may only be unread.');
     if (items?.all.length) {
       w.part('Accounts, access and devices');

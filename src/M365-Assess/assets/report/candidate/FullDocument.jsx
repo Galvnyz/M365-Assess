@@ -84,31 +84,43 @@ function fullDocumentWriter(doc, model) {
     return rows.length;
   };
 
+  // A long list can name the same thing many times, such as one app with a grant for each person.
+  const repeated = w.repeated = list => {
+    const counts = new Map();
+    for (const item of list) counts.set(item,(counts.get(item) || 0) + 1);
+    return [...counts].map(([item,n]) => n > 1 ? item + ' (' + n + ' times)' : item);
+  };
+  const caption = key => /^(upn|userPrincipalName)$/i.test(key) ? 'Account' : ReportAssessment.label(key);
   // Recorded evidence can have any shape. Records become a table, lists a line, and an ID gets the name the run knows for it.
   const guid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
   const empty = value => value == null || value === '' || typeof value === 'object' && !Object.keys(value).length;
   const record = value => value && typeof value === 'object' && !Array.isArray(value);
   const inline = w.inline = value => {
     if (empty(value)) return '—';
-    if (Array.isArray(value)) return value.slice(0,fullDocumentLimit).map(inline).join(', ') +
-      (value.length > fullDocumentLimit ? ' and ' + (value.length - fullDocumentLimit).toLocaleString() + ' more' : '');
-    if (record(value)) return Object.entries(value).filter(([,v]) => !empty(v)).map(([k,v]) => ReportAssessment.label(k) + ': ' + inline(v)).join('; ');
+    if (Array.isArray(value)) {
+      const items = repeated(value.map(inline));
+      return items.slice(0,fullDocumentLimit).join(', ') + (items.length > fullDocumentLimit ? ' and ' + (items.length - fullDocumentLimit).toLocaleString() + ' more' : '');
+    }
+    if (record(value)) return Object.entries(value).filter(([,v]) => !empty(v)).map(([k,v]) => caption(k) + ': ' + inline(v)).join('; ');
     const name = typeof value === 'string' && guid.test(value) ? label(value) : value;
     return name === value ? String(value) : name + ' (' + value + ')';
   };
   const evidence = w.evidence = (parent, value) => {
     if (Array.isArray(value) && value.length && value.every(record)) {
       const shown = value.slice(0,fullDocumentLimit);
-      const keys = [...new Set(shown.flatMap(Object.keys))].filter(key => shown.some(item => !empty(item[key])));
-      if (keys.length && keys.length < 7) table(parent,keys.map(ReportAssessment.label),shown.map(item => keys.map(key => inline(item[key]))),{className:'long'});
+      const filled = [...new Set(shown.flatMap(Object.keys))].filter(key => shown.some(item => !empty(item[key])));
+      // Next to a name, a column of IDs only takes the space that the name needs.
+      const named = filled.some(key => /name|upn|mail/i.test(key) && shown.every(item => !empty(item[key])));
+      const keys = filled.filter(key => !named || !shown.every(item => empty(item[key]) || guid.test(item[key])));
+      if (keys.length && keys.length < 7) table(parent,keys.map(caption),shown.map(item => keys.map(key => inline(item[key]))),{className:'long'});
       else for (const item of shown) el(parent,'p',inline(item));
       more(parent,value.length);
     } else if (record(value)) {
       const nested = ([,v]) => Array.isArray(v) && v.length > 0 && v.every(record);
       const pairs = Object.entries(value).filter(([,v]) => !empty(v));
       const flat = pairs.filter(pair => !nested(pair));
-      if (flat.length) table(parent,['Recorded','Value'],flat.map(([k,v]) => [ReportAssessment.label(k),inline(v)]),{widths:['32%'],className:'long'});
-      for (const [k,v] of pairs.filter(nested)) { el(parent,'p',ReportAssessment.label(k) + ' · ' + v.length.toLocaleString()); evidence(parent,v); }
+      if (flat.length) table(parent,['Recorded','Value'],flat.map(([k,v]) => [caption(k),inline(v)]),{widths:['32%'],className:'long'});
+      for (const [k,v] of pairs.filter(nested)) { el(parent,'p',caption(k) + ' · ' + v.length.toLocaleString()); evidence(parent,v); }
     } else el(parent,'p',inline(value));
   };
   return w;
@@ -137,7 +149,11 @@ function fullDocumentCheck(w, model, row) {
     el(a,'p',missing.full + (missing.permission ? '\nAccess needed: ' + missing.permission : ''));
   }
   const {observed, expected, fields, raw, grants, list} = ReportEvidence.details(row);
-  const value = v => v === '' ? 'Empty value' : v == null ? 'Nothing recorded' : w.inline(v);
+  const value = v => {
+    if (v == null || v === '') return v === '' ? 'Empty value' : 'Nothing recorded';
+    const [, count = '', rest] = typeof v === 'string' && /^(\d+ [^:;]+: )?(.*)$/s.exec(v) || [], items = rest ? rest.split('; ') : [];
+    return items.length > 5 ? count + w.repeated(items).join('; ') : w.inline(v);
+  };
   if (!missing && (observed != null || expected != null)) table(a,['What was found','What is recommended'],[[
     grants ? grants.count + ' permissions held by ' + grants.apps.length + (grants.apps.length === 1 ? ' app' : ' apps') + ', listed below'
       : list ? td => { td.append(list.heading); const ul = el(td,'ul'); for (const item of list.items) el(ul,'li',item); }
@@ -158,11 +174,11 @@ function fullDocumentCheck(w, model, row) {
     for (const reason of why) el(a,'p',ReportEvidence.text(reason));
   }
   if (row.remediation) {
-    el(a,'h5',row.isIndicator ? open ? 'What to do' : 'Next step' : row.status === 'Review' ? 'What to verify' : open ? 'How to fix it' : 'How to configure it');
+    el(a,'h5',row.isIndicator ? open ? 'What to do' : 'Next step' : row.status === 'Review' ? 'What to verify' : open ? 'How to fix it' : ReportModel.unassessedOutcomes.includes(row.outcome) ? 'Next step' : 'How to configure it');
     const steps = el(a,'div',null,'steps');
     for (const {kind:type, text} of ReportFinding.guidance(row.remediation)) {
       if (type === 'command') el(steps,'p','Run this in PowerShell:');
-      el(steps,type === 'command' || type === 'code' ? 'pre' : 'p',text.replaceAll('\x60',''));
+      el(steps,type === 'command' || type === 'code' ? 'pre' : 'p',(missing ? text.replace('described under Limitations','described above') : text).replaceAll('\x60',''));
     }
     const first = row.fixFirst && model.findings.find(item => !item.hidden && ptBaseId(item.checkId) === row.fixFirst.checkId);
     if (first) { const p = el(steps,'p','Do this one first: '); w.link(p,'check-' + first.instanceId,first.setting || first.checkId); }
@@ -176,9 +192,14 @@ function fullDocumentCheck(w, model, row) {
     el(a,'h5','Events');
     if (events.same.length) el(a,'p','Every event · ' + events.same.map(([k,v]) => k + ': ' + v).join(' · '));
     w.listed(a,events.columns.map(k => HUNT_LABELS[k] || k),events.rows,{className:'long evidence'});
-  } else if (raw != null) {
-    el(a,'h5','Evidence');
-    w.evidence(el(a,'div',null,'evidence'),raw);
+  } else {
+    // Some evidence repeats, item by item, what was found.
+    const told = v => Array.isArray(v) && v.length > 0 && v.every(item => typeof item === 'string' && String(observed).includes(item));
+    const rest = raw && typeof raw === 'object' && !Array.isArray(raw) ? Object.fromEntries(Object.entries(raw).filter(([,v]) => !told(v))) : told(raw) ? null : raw;
+    if (rest != null && !(typeof rest === 'object' && !Object.keys(rest).length)) {
+      el(a,'h5','Evidence');
+      w.evidence(el(a,'div',null,'evidence'),rest);
+    }
   }
   const refs = ReportFinding.references(row);
   if (refs.length) {

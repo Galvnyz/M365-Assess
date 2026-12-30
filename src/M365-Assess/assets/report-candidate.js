@@ -13208,22 +13208,35 @@ function fullDocumentWriter(doc, model) {
     return rows.length;
   };
 
+  // A long list can name the same thing many times, such as one app with a grant for each person.
+  const repeated = w.repeated = list => {
+    const counts = new Map();
+    for (const item of list) counts.set(item, (counts.get(item) || 0) + 1);
+    return [...counts].map(([item, n]) => n > 1 ? item + ' (' + n + ' times)' : item);
+  };
+  const caption = key => /^(upn|userPrincipalName)$/i.test(key) ? 'Account' : ReportAssessment.label(key);
   // Recorded evidence can have any shape. Records become a table, lists a line, and an ID gets the name the run knows for it.
   const guid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
   const empty = value => value == null || value === '' || typeof value === 'object' && !Object.keys(value).length;
   const record = value => value && typeof value === 'object' && !Array.isArray(value);
   const inline = w.inline = value => {
     if (empty(value)) return '—';
-    if (Array.isArray(value)) return value.slice(0, fullDocumentLimit).map(inline).join(', ') + (value.length > fullDocumentLimit ? ' and ' + (value.length - fullDocumentLimit).toLocaleString() + ' more' : '');
-    if (record(value)) return Object.entries(value).filter(([, v]) => !empty(v)).map(([k, v]) => ReportAssessment.label(k) + ': ' + inline(v)).join('; ');
+    if (Array.isArray(value)) {
+      const items = repeated(value.map(inline));
+      return items.slice(0, fullDocumentLimit).join(', ') + (items.length > fullDocumentLimit ? ' and ' + (items.length - fullDocumentLimit).toLocaleString() + ' more' : '');
+    }
+    if (record(value)) return Object.entries(value).filter(([, v]) => !empty(v)).map(([k, v]) => caption(k) + ': ' + inline(v)).join('; ');
     const name = typeof value === 'string' && guid.test(value) ? label(value) : value;
     return name === value ? String(value) : name + ' (' + value + ')';
   };
   const evidence = w.evidence = (parent, value) => {
     if (Array.isArray(value) && value.length && value.every(record)) {
       const shown = value.slice(0, fullDocumentLimit);
-      const keys = [...new Set(shown.flatMap(Object.keys))].filter(key => shown.some(item => !empty(item[key])));
-      if (keys.length && keys.length < 7) table(parent, keys.map(ReportAssessment.label), shown.map(item => keys.map(key => inline(item[key]))), {
+      const filled = [...new Set(shown.flatMap(Object.keys))].filter(key => shown.some(item => !empty(item[key])));
+      // Next to a name, a column of IDs only takes the space that the name needs.
+      const named = filled.some(key => /name|upn|mail/i.test(key) && shown.every(item => !empty(item[key])));
+      const keys = filled.filter(key => !named || !shown.every(item => empty(item[key]) || guid.test(item[key])));
+      if (keys.length && keys.length < 7) table(parent, keys.map(caption), shown.map(item => keys.map(key => inline(item[key]))), {
         className: 'long'
       });else for (const item of shown) el(parent, 'p', inline(item));
       more(parent, value.length);
@@ -13231,12 +13244,12 @@ function fullDocumentWriter(doc, model) {
       const nested = ([, v]) => Array.isArray(v) && v.length > 0 && v.every(record);
       const pairs = Object.entries(value).filter(([, v]) => !empty(v));
       const flat = pairs.filter(pair => !nested(pair));
-      if (flat.length) table(parent, ['Recorded', 'Value'], flat.map(([k, v]) => [ReportAssessment.label(k), inline(v)]), {
+      if (flat.length) table(parent, ['Recorded', 'Value'], flat.map(([k, v]) => [caption(k), inline(v)]), {
         widths: ['32%'],
         className: 'long'
       });
       for (const [k, v] of pairs.filter(nested)) {
-        el(parent, 'p', ReportAssessment.label(k) + ' · ' + v.length.toLocaleString());
+        el(parent, 'p', caption(k) + ' · ' + v.length.toLocaleString());
         evidence(parent, v);
       }
     } else el(parent, 'p', inline(value));
@@ -13274,7 +13287,12 @@ function fullDocumentCheck(w, model, row) {
     grants,
     list
   } = ReportEvidence.details(row);
-  const value = v => v === '' ? 'Empty value' : v == null ? 'Nothing recorded' : w.inline(v);
+  const value = v => {
+    if (v == null || v === '') return v === '' ? 'Empty value' : 'Nothing recorded';
+    const [, count = '', rest] = typeof v === 'string' && /^(\d+ [^:;]+: )?(.*)$/s.exec(v) || [],
+      items = rest ? rest.split('; ') : [];
+    return items.length > 5 ? count + w.repeated(items).join('; ') : w.inline(v);
+  };
   if (!missing && (observed != null || expected != null)) table(a, ['What was found', 'What is recommended'], [[grants ? grants.count + ' permissions held by ' + grants.apps.length + (grants.apps.length === 1 ? ' app' : ' apps') + ', listed below' : list ? td => {
     td.append(list.heading);
     const ul = el(td, 'ul');
@@ -13304,14 +13322,14 @@ function fullDocumentCheck(w, model, row) {
     for (const reason of why) el(a, 'p', ReportEvidence.text(reason));
   }
   if (row.remediation) {
-    el(a, 'h5', row.isIndicator ? open ? 'What to do' : 'Next step' : row.status === 'Review' ? 'What to verify' : open ? 'How to fix it' : 'How to configure it');
+    el(a, 'h5', row.isIndicator ? open ? 'What to do' : 'Next step' : row.status === 'Review' ? 'What to verify' : open ? 'How to fix it' : ReportModel.unassessedOutcomes.includes(row.outcome) ? 'Next step' : 'How to configure it');
     const steps = el(a, 'div', null, 'steps');
     for (const {
       kind: type,
       text
     } of ReportFinding.guidance(row.remediation)) {
       if (type === 'command') el(steps, 'p', 'Run this in PowerShell:');
-      el(steps, type === 'command' || type === 'code' ? 'pre' : 'p', text.replaceAll('\x60', ''));
+      el(steps, type === 'command' || type === 'code' ? 'pre' : 'p', (missing ? text.replace('described under Limitations', 'described above') : text).replaceAll('\x60', ''));
     }
     const first = row.fixFirst && model.findings.find(item => !item.hidden && ptBaseId(item.checkId) === row.fixFirst.checkId);
     if (first) {
@@ -13335,9 +13353,14 @@ function fullDocumentCheck(w, model, row) {
     w.listed(a, events.columns.map(k => HUNT_LABELS[k] || k), events.rows, {
       className: 'long evidence'
     });
-  } else if (raw != null) {
-    el(a, 'h5', 'Evidence');
-    w.evidence(el(a, 'div', null, 'evidence'), raw);
+  } else {
+    // Some evidence repeats, item by item, what was found.
+    const told = v => Array.isArray(v) && v.length > 0 && v.every(item => typeof item === 'string' && String(observed).includes(item));
+    const rest = raw && typeof raw === 'object' && !Array.isArray(raw) ? Object.fromEntries(Object.entries(raw).filter(([, v]) => !told(v))) : told(raw) ? null : raw;
+    if (rest != null && !(typeof rest === 'object' && !Object.keys(rest).length)) {
+      el(a, 'h5', 'Evidence');
+      w.evidence(el(a, 'div', null, 'evidence'), rest);
+    }
   }
   const refs = ReportFinding.references(row);
   if (refs.length) {
@@ -13668,11 +13691,21 @@ function fullDocumentTenant(w, props, goals) {
       if (mfa?.total > 0) titled('How people confirm their sign-in (MFA)', [...Object.entries(tenantLabels.strength).map(([key, label]) => [label, mfa[key] == null ? null : mfa[key] + ' of ' + mfa.total + ' accounts']), ['Administrators', mfa.admins], ['Administrators without MFA', mfa.adminsWithoutMfa], ['Registered but not able to use MFA', mfa.registeredNotCapable], ['Left out because they cannot do MFA', mfa.excluded ? mfa.excluded + (mfa.excludedReasons ? ' (' + mfa.excludedReasons + ')' : '') : null]]);
       titled('Registration for MFA and password reset', Object.entries(extras?.registration || {}).map(([key, rate]) => [tenantLabels.registration[key] || ReportAssessment.label(key), rate?.known > 0 ? rate.yes + ' of ' + rate.known + ' accounts' + (rate.unknown ? ', ' + rate.unknown + ' unknown' : '') : null]));
     }
+    // One row for each role, the most powerful one first.
+    const holders = new Map();
+    for (const {
+      RoleName: role,
+      MemberDisplayName: name
+    } of Array.isArray(data['admin-roles']) ? data['admin-roles'] : []) holders.set(role, new Set([...(holders.get(role) || []), name || 'Name not recorded']));
+    const roles = ReportReach.order(holders.keys()).map(RoleName => ({
+      RoleName,
+      MemberDisplayName: [...holders.get(RoleName)].join(' · ')
+    }));
     for (const [key, title, items, columns] of [['licenses', 'Licenses', data.licenses, {
       License: 'License',
       Assigned: 'Assigned',
       Total: 'Total'
-    }], ['privileged-roles', 'Administrator roles', data['admin-roles'], {
+    }], ['privileged-roles', 'Administrator roles', roles, {
       RoleName: 'Role',
       MemberDisplayName: 'Held by'
     }], ['email-auth', 'Email authentication', data.dns, {
@@ -13721,14 +13754,20 @@ function fullDocumentTenant(w, props, goals) {
       widths: ['30%', '25%', '30%']
     });
     const strong = outside.filter(party => party.$level < 2);
+    // A partner group can hold nearly every role, so only the most powerful ones are named.
+    const most = 12;
+    const allows = p => p.type !== 'Partner group' || typeof p.detail !== 'string' ? p.detail : p.detail.split(' · ').map(part => {
+      const names = ReportReach.order(part.split(', '));
+      return names.length > most + 1 ? names.slice(0, most).join(', ') + ' and ' + (names.length - most) + ' more' : part;
+    }).join(' · ');
     if (strong.length) {
       w.part('Access that deserves a closer look');
       for (const party of strong.slice(0, fullDocumentLimit)) {
         const a = el(w.main, 'article');
         el(a, 'h4', party.name);
         el(a, 'p', party.$access + '. ' + party.$why);
-        listed(a, ['Way in', 'Name', 'What it allows', 'Added', 'Last used'], party.paths.map(p => [p.type, p.name, p.detail, day(p.added), day(p.used)]), {
-          widths: ['17%', '22%', '31%', '15%'],
+        listed(a, ['Way in', 'Name', 'What it allows', 'Added', 'Last used'], party.paths.map(p => [p.type, p.name, allows(p), day(p.added), day(p.used)]), {
+          widths: ['14%', '24%', '36%', '13%'],
           className: 'evidence'
         });
       }
@@ -13798,7 +13837,7 @@ function fullDocumentTenant(w, props, goals) {
     } = ReportChanges.index(model),
     items = data.redacted ? null : ReportInventoryChanges.index(model);
   if (!data.redacted && (changes.length || items?.all.length)) {
-    goal('See what changed since the last assessment', w.chapter('Changes since the last assessment', [drift?.label && 'Compared with ' + drift.label, day(ReportInventory.time(drift?.timestamp))].filter(Boolean).join(' · ')));
+    goal('See what changed since the last assessment', w.chapter('Changes since the last assessment', [drift?.label && 'Compared with ' + (/^auto_/.test(drift.label) ? 'the previous run' : drift.label), day(ReportInventory.time(drift?.timestamp))].filter(Boolean).join(' · ')));
     if (drift?.incomplete) w.text('The comparison is incomplete. A missing record may only be unread.');
     if (items?.all.length) {
       w.part('Accounts, access and devices');
@@ -17976,12 +18015,13 @@ const ReportReach = (() => {
   // A reader role looks and changes nothing, so it does not administer the tenant.
   const reader = role => /\breaders?$/i.test(ReportAssessment.text(role).trim());
   const highest = ['Global', 'Privileged Role', 'Privileged Authentication', 'Security', 'Conditional Access', 'Application', 'Cloud Application', 'Hybrid Identity', 'Exchange', 'SharePoint', 'Intune', 'User', 'Authentication', 'Helpdesk'].map(name => name + ' Administrator');
+  // Roles without duplicates, the most powerful first.
+  const rank = role => reader(role) ? 99 : highest.indexOf(role) < 0 ? 50 : highest.indexOf(role);
+  const order = names => [...new Set(names)].sort((a, b) => rank(a) - rank(b) || ReportInventory.collator.compare(a, b));
   // The directory roles of an account, the most powerful first. An eligible role has to be activated before it works.
   function roles(model) {
     const all = new Map();
     for (const r of read(model, '04-Admin-Roles.csv') || []) for (const key of new Set([lower(r.MemberUPN), lower(r.MemberId)])) if (r.RoleName) add(all, key, r);
-    const rank = role => reader(role) ? 99 : highest.indexOf(role) < 0 ? 50 : highest.indexOf(role);
-    const order = names => [...new Set(names)].sort((a, b) => rank(a) - rank(b) || ReportInventory.collator.compare(a, b));
     return row => {
       const held = all.get(lower(row.UserPrincipalName)) || all.get(lower(row.ObjectId)) || [];
       const later = r => /^eligible$/i.test(r.AssignmentType || '');
@@ -18132,6 +18172,7 @@ const ReportReach = (() => {
     ownDomains,
     directory,
     roles,
+    order,
     reader,
     empty,
     json,
