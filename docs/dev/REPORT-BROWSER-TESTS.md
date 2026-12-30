@@ -18,7 +18,7 @@ Each trial creates a fresh offline context with storage blocked, clipboard unava
 
 ## Printed pages
 
-`npm run test:print` builds the report from `docs/sample-report`, prints every page to PDF in Chromium and reads the text back with pdf.js. It fails when a sheet is blank, lacks its header or page number, or has text past the paper's edge; when a finding's name is missing from the Findings page; when column headers don't repeat; or when a page doesn't return to its screen layout. It also prints the findings and executive summary documents from Export, and the Legacy report from the dark theme.
+`npm run test:print` builds the report from `docs/sample-report`, prints every page to PDF in Chromium and reads the text back with pdf.js. It fails when a sheet is blank, lacks its header or page number, or has text past the paper's edge; when a finding's name is missing from the Findings page; when column headers don't repeat; or when a page doesn't return to its screen layout. It also prints the documents from Export: the findings, the summaries and the full PDF report, and the Legacy report from the dark theme.
 
 pdf.js cannot read digits set in the desktop version of the Inter font. If the check reports a missing date or page number on a computer where Inter is installed, run it without that font.
 

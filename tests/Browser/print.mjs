@@ -36,11 +36,12 @@ async function read(bytes) {
 }
 
 // Every page needs its header, footer and something between them, inside the paper's edges.
-function checkPages(name, pages, margins) {
+// A cover has no header or footer.
+function checkPages(name, pages, margins, {cover = false} = {}) {
   pages.forEach((page, i) => {
     const at = `${name}, page ${i + 1} of ${pages.length}`;
     let rest = page.text;
-    for (const box of [...margins, margins.length && `Page ${i + 1} of ${pages.length}`].filter(Boolean)) {
+    for (const box of cover && !i ? [] : [...margins, margins.length && `Page ${i + 1} of ${pages.length}`].filter(Boolean)) {
       assert.ok(rest.includes(squash(box)), `${at} is missing "${box}"`);
       rest = rest.replace(squash(box), '');
     }
@@ -108,6 +109,7 @@ try {
       ['Findings', margins, names, []],
       ['Executive summary', [facts[0], facts[1], margins[2]], [], [company]],
       ['Client summary', margins, ['Top priorities', 'What we found', 'Next steps', 'Assess again after the changes.'], []],
+      ['Full PDF report', [margins[0], margins[2]], [...names, 'If something is not clear', 'Words used in this report'], []],
     ]) {
       await page.evaluate(() => { delete window.sentToPrinter; });
       await page.getByRole('button', {name: 'Print / PDF · ' + label}).click();
@@ -115,7 +117,9 @@ try {
       const tab = await context.newPage();
       await tab.setContent(html);
       const sheets = await read(await tab.pdf(paper));
-      const text = checkPages(label, sheets, boxes);
+      const long = label === 'Full PDF report';
+      const text = checkPages(label, sheets, boxes, {cover: long});
+      if (long) assert.ok(sheets.length < 1.2 * names.length, `${label} takes ${sheets.length} pages for ${names.length} checks`);
       if (label === 'Client summary') assert.ok(sheets.length <= 2, `${label} takes ${sheets.length} pages`);
       if (label === 'Executive summary') assert.equal(sheets.length, 1, `${label} takes ${sheets.length} pages`);
       includes(label, text, wanted);

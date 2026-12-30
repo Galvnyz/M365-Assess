@@ -85,6 +85,24 @@ async function exercise(browser, file, secrets, withheld) {
     await download.saveAs(saved[name]);
     clean(name, fs.readFileSync(saved[name], 'utf8'));
   }
+  // A printed document goes to the printer from a frame of its own. Take it there.
+  await page.evaluate(() => {
+    const append = document.body.append.bind(document.body);
+    document.body.append = (...nodes) => {
+      append(...nodes);
+      for (const frame of nodes) if (frame.tagName === 'IFRAME') frame.contentWindow.print = () => {
+        window.sentToPrinter = document.title + frame.contentDocument.documentElement.outerHTML;
+        frame.remove();
+      };
+    };
+  });
+  for (const name of ['Findings', 'Full PDF report']) {
+    await page.evaluate(() => { delete window.sentToPrinter; });
+    await page.getByRole('button', {name: 'Print / PDF · ' + name}).click();
+    const text = await page.waitForFunction(() => window.sentToPrinter).then(handle => handle.jsonValue());
+    assert.ok(text.includes(withheld.checkId), name + ' has no checks');
+    clean('The PDF of ' + name, text);
+  }
   const reopened = await open(pathToFileURL(saved['Save working copy']).href, 'assessment');
   assert.match(await reopened.locator('main .copy-label').first().innerText(), /left out of this copy/);
   await check(reopened, 'A reopened working copy');

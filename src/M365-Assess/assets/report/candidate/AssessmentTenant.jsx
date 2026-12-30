@@ -1,4 +1,17 @@
 const inventorySizes = [12, 25, 50, 100];
+// Names of the recorded values, for the page and the full PDF report.
+const tenantLabels = {
+  directory:{OrgDisplayName:'Organization',TenantId:'Tenant ID',DefaultDomain:'Default domain',
+    CreatedDateTime:'Created',tenantAgeYears:'Tenant age (years)',SecurityDefaultsEnabled:'Security Defaults'},
+  accounts:{TotalUsers:'Total users',Licensed:'Licensed',GuestUsers:'Guest users',CloudOnly:'Cloud only',SyncedFromOnPrem:'On-premises sync',
+    DisabledUsers:'Disabled users',SignedIn:'Signed in',NeverSignedIn:'Never signed in',StaleMember:'Stale members'},
+  strength:{phishResistant:'Phishing-resistant',standard:'Standard',weak:'Weak',none:'None or unrecorded'},
+  registration:{IsMfaRegistered:'MFA registered',IsMfaCapable:'MFA capable',
+    IsSsprRegistered:'SSPR registered',IsSsprCapable:'SSPR capable',IsPasswordlessCapable:'Passwordless capable'},
+  mailFlow:{transportRules:'Enabled transport rules'},
+  sharepoint:{SharingLevel:'SharePoint external sharing limit', OneDriveSharingLevel:'OneDrive external sharing limit', DefaultLinkType:'Default link type'},
+  sync:{pwHashSync:'Password hash sync',entraOnly:'Entra only'},
+};
 
 // cell can return an element for one value. Search still uses the text.
 function TenantInventory({title, rows, columns, note, cell, open}) {
@@ -118,10 +131,9 @@ function AssessmentTenant({model, navigate, overrides, sections}) {
     (defaults.length === 1 ? defaults[0].current : null);
   const defaultsLabel = /^true$/i.test(securityDefaults) ? 'Enabled' : /^false$/i.test(securityDefaults) ? 'Disabled' : securityDefaults;
   const users = {...data.users?.[0],...extras?.users};
-  const strengthLabels = {phishResistant:'Phishing-resistant',standard:'Standard',weak:'Weak',none:'None or unrecorded'};
   const strength = {};
   if (mfa?.total > 0) {
-    for (const key of Object.keys(strengthLabels)) {
+    for (const key of Object.keys(tenantLabels.strength)) {
       if (defined(mfa[key])) strength[key] = {yes:mfa[key], known:mfa.total};
     }
   }
@@ -134,7 +146,7 @@ function AssessmentTenant({model, navigate, overrides, sections}) {
     note={mfa?.total > 0 && (mfa.excluded > 0
       ? `Only MFA-capable users count as having MFA. ${tenantCount(mfa.excluded)} accounts that cannot do MFA are left out (${mfa.excludedReasons}).`
       : 'Only MFA-capable users count as having MFA: a method the authentication methods policy blocks counts as none.')}>
-    <TenantRates rates={strength} labels={strengthLabels}/>
+    <TenantRates rates={strength} labels={tenantLabels.strength}/>
     {mfa?.total > 0 && <AssessmentFields className="tenant-admins" format={tenantCount}
       values={{'Accounts in MFA scope':mfa.total,Administrators:mfa.admins,'Admins without MFA':mfa.adminsWithoutMfa,
         'Registered but not MFA capable':mfa.registeredNotCapable,'Excluded (cannot do MFA)':mfa.excluded}}/>}
@@ -159,26 +171,21 @@ function AssessmentTenant({model, navigate, overrides, sections}) {
     <div className="tenant-pair">
       {show('tenant') && <TenantCard title="Directory" icon="building" source={link('01-Tenant-Info.csv',true)}>
         <AssessmentFields values={{...directory, SecurityDefaultsEnabled:defaultsLabel}}
-          labels={{OrgDisplayName:'Organization',TenantId:'Tenant ID',DefaultDomain:'Default domain',
-            CreatedDateTime:'Created',tenantAgeYears:'Tenant age (years)',SecurityDefaultsEnabled:'Security Defaults'}}/>
+          labels={tenantLabels.directory}/>
       </TenantCard>}
       <TenantCard title="Accounts" icon="groups" source={link('02-User-Summary.csv',true)}
         note={<>{defined(users.StaleMember) && 'Stale members are enabled non-guests who haven’t signed in for 90 days or have never signed in. '}
           {sections?.inventory.some(({set}) => set.id === 'users') &&
             <button className="shell-link" onClick={() => navigate('inventory',{tab:'users'})}>Review accounts in Inventory →</button>}</>}>
-        <AssessmentFields className="tenant-counts" format={tenantCount} values={{
-          'Total users':users.TotalUsers, Licensed:users.Licensed, 'Guest users':users.GuestUsers,
-          'Cloud only':users.CloudOnly, 'On-premises sync':users.SyncedFromOnPrem, 'Disabled users':users.DisabledUsers,
-          'Signed in':users.SignedIn, 'Never signed in':users.NeverSignedIn, 'Stale members':users.StaleMember,
-        }}/>
+        <AssessmentFields className="tenant-counts" format={tenantCount} labels={tenantLabels.accounts}
+          values={Object.fromEntries(Object.keys(tenantLabels.accounts).map(key => [key,users[key]]))}/>
       </TenantCard>
     </div>
     {show('mfa-coverage') && <div className="tenant-pair">
       {strengthCard}
       <TenantCard title="Registration and capability" icon="lock" source={link('03-MFA-Report.csv',true)}
         note={extras?.registration && 'Each rate excludes unknown values. SSPR means self-service password reset.'}>
-        <TenantRates rates={extras?.registration} labels={{IsMfaRegistered:'MFA registered',IsMfaCapable:'MFA capable',
-          IsSsprRegistered:'SSPR registered',IsSsprCapable:'SSPR capable',IsPasswordlessCapable:'Passwordless capable'}}/>
+        <TenantRates rates={extras?.registration} labels={tenantLabels.registration}/>
       </TenantCard>
     </div>}
     {['licenses','privileged-roles','email-auth'].some(show) && <div className="flex tenant-heading">
@@ -195,13 +202,12 @@ function AssessmentTenant({model, navigate, overrides, sections}) {
     <h2>Workloads and hybrid identity</h2>
     <div className="assess-grid">
       {facts('Mailbox summary',data.mailboxSummary,'09-Mailbox-Summary.csv')}
-      {facts('Mail flow',data.mailflowStats,'10-Mail-Flow.csv',{transportRules:'Enabled transport rules'})}
-      {facts('SharePoint and OneDrive',data.sharepointConfig,'20b-SharePoint-Security-Config.csv',
-        {SharingLevel:'SharePoint external sharing limit', OneDriveSharingLevel:'OneDrive external sharing limit', DefaultLinkType:'Default link type'},
+      {facts('Mail flow',data.mailflowStats,'10-Mail-Flow.csv',tenantLabels.mailFlow)}
+      {facts('SharePoint and OneDrive',data.sharepointConfig,'20b-SharePoint-Security-Config.csv',tenantLabels.sharepoint,
         data.sharepointConfig && 'The more restrictive organization or site limit applies. A default link type describes a sharing choice. Check actual permissions for access.') }
       {facts('Device compliance',data.deviceStats,'13-Device-Summary.csv')}
       {show('hybrid-sync') && facts('Hybrid sync',sync,hybrid?.entraOnly ? '01-Tenant-Info.csv' : '23-Hybrid-Sync.csv',
-        {pwHashSync:'Password hash sync',entraOnly:'Entra only'},hybrid?.entraOnly && 'Only Entra-side synchronization data was supplied.')}
+        tenantLabels.sync,hybrid?.entraOnly && 'Only Entra-side synchronization data was supplied.')}
       {adRead ? facts('Active Directory security',{securityFindings,highRiskFindings},'26-AD-Security.csv') : <div className="card">
         <h2>Active Directory security</h2>
         <p className="muted">Not collected in this run. It needs the optional Active Directory section and access to a domain controller.</p>

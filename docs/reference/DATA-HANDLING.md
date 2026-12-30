@@ -103,6 +103,7 @@ What each output holds, and how to share it:
 
 - **Full HTML** includes approved collector records and available source exports by default. This applies to every copy saved from **Export** except the **Client summary** and the **Executive summary**. Restrict file access accordingly.
 - **Client summary**, saved from **Export**, names the company, its main risks and the checks behind them. It holds no account names, observed values or source records. Treat it as private.
+- **Full PDF report**, saved from **Export**, names the company, accounts, settings and evidence, and holds up to 100 rows of each list. Treat it like the Full HTML report.
 - **Lightweight HTML** keeps raw tables and companion files separate. The report still contains findings and evidence that can identify the tenant. White label affects branding only.
 - **Evidence packages** support separate [pattern-based redaction](../user/EVIDENCE-PACKAGE.md). Review the contents before sharing.
 - **Redacted copy of the HTML report:** `Export-M365RedactedReport` builds a new report from standard text and numbers only. See [Share a redacted report](../user/REDACTED-REPORT.md). Read it before sharing: it still shows which checks failed.

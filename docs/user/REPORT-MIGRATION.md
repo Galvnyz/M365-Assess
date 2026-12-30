@@ -46,7 +46,7 @@ The menu has five entries: **Briefing**, **Findings**, **Tenant**, **Compliance*
 | Organization profile, identity KPIs and workload inventory | **Details → Tenant overview** | Inspect tenant, MFA, SSPR and workload details where collected. Licenses and admin roles are in **Inventory**. A Lightweight report also lists them here until you attach the original file. |
 | Appendix and collector tables | **Details → Source tables** | Locate original records and export a filtered table. |
 | Provenance and run metadata | **Details → Run details** | Inspect run details and verify selected files against the original manifest. |
-| Save, finalize, downloads and print | **Export** | Choose a client summary, an executive summary, a full report to share, a working copy, or the findings as a PDF or CSV. |
+| Save, finalize, downloads and print | **Export** | Choose a client summary, an executive summary, a full report as a PDF or to share, a working copy, or the findings as a PDF or CSV. |
 
 ## Review Conditional Access
 
@@ -293,6 +293,7 @@ Select **Export** in the header. Each row says what the file is for and what it 
 |---|---|---|
 | Tell a client what to do first | **Client summary** · Print / PDF or HTML | About two pages: the same top priorities as the **Briefing**, each with what was found, why it matters and what to do, then the next steps. Follows your timing changes and hidden findings. Names the company and the checks, but no accounts or observed values. Send it with the full report. |
 | Present totals without names | **Executive summary** · Print / PDF or HTML | One page of totals, priority areas and coverage limits. No company, account or finding names. |
+| Give someone a document to read from front to back | **Full PDF report** · Print / PDF | One long document, about a page for every check: how to read it, the priorities, the action plan, every check with its evidence and fix, the tenant details, results by framework, terms in plain words and an index. Every check has a number that the other parts refer to, and the top of each page shows where you are. Lists stop after 100 rows and say so. Follows your timing changes and hidden findings, and leaves out owners, tickets and notes. Names accounts and evidence, so treat it as private. |
 | Deliver the whole report | **Full report to share** · HTML | Keeps decisions, timing changes and hidden items. Leaves out owners, tickets, notes, account reviews, SharePoint tasks and your display settings. Hidden findings, evidence and embedded source records remain recoverable, so treat it as private. |
 | Resume work later | **Working copy** · Save working copy | Keeps everything, including notes. Open the downloaded file to continue. **Unsaved changes** shows when there is something to save. |
 | Print the findings or save a PDF | **Findings** · Print / PDF | Opens the browser's print window, where you can choose **Save as PDF**. Open checks print in full in the order to fix them, and the rest are listed in a table. **PDF options** adds full detail for every check, or framework controls. |
