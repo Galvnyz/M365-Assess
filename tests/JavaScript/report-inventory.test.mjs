@@ -359,3 +359,20 @@ test('I07 · outside activity says what was read and never shows an unread activ
   await wait(() => get('.hunt-table'));
   assert.match(get('.hunt-table').textContent, /Exchange delivered 26 message.*ana@example\.test/);
 });
+
+test('failed attempts never count as use, and older accounts get no "never signed in"', () => {
+  const row = (name, attempt, patch = {}) => ({...Object.fromEntries(user(name, {LastActivityDateTime:'', LastSignInDateTime:attempt, ...patch})
+    .map((cell, i) => [userHeaders[i], cell])), LastAttemptDateTime:attempt});
+  const rows = acc.build(fixture())([
+    row('Attacked', '2026-01-14T00:00:00Z', {LastActivityDateTime:'2025-08-01T00:00:00Z'}),
+    row('Old', '2026-01-14T00:00:00Z', {CreatedDateTime:'2020-01-01T00:00:00Z'}),
+    row('New', '2026-01-14T00:00:00Z'), row('Used', '2026-01-10T06:00:00Z', {LastActivityDateTime:'2026-01-10T00:00:00Z'})]);
+  const [attacked, old, fresh, used] = rows;
+  assert.deepEqual(rows.map(r => r.$tier?.label), ['90–179 days', '365+ days', 'Never signed in', undefined]);
+  assert.deepEqual(rows.map(r => !!r.$failed), [true, true, true, false]);
+  assert.equal(attacked.$use.text, '2025-08-01');
+  assert.equal(old.$use.text, 'Before December 2023');
+  assert.equal(fresh.$last, null);
+  assert.equal(used.$idle, 5);
+  assert.deepEqual(hits(rows, 90, 'never'), ['New']);
+});

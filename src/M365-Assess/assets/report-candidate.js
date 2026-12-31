@@ -12435,10 +12435,12 @@ const ReportExposures = (() => {
     const idle = r => {
       const row = users.get(lower(r.MemberUPN));
       if (!row || !yes(row.AccountEnabled) || /^unavailable$/i.test(row.SignInDataStatus)) return null;
-      const last = ReportInventory.time(row.LastSignInDateTime);
-      return last == null ? Infinity : Math.floor((f.asOf - last) / ReportInventory.day);
+      // The interactive date counts failed attempts, so the last success limits it.
+      const tried = ReportInventory.time(row.LastSignInDateTime),
+        used = ReportInventory.used(row).at;
+      return tried == null || used == null ? Infinity : Math.floor((f.asOf - Math.min(tried, used)) / ReportInventory.day);
     };
-    const unseen = r => ReportInventory.time(users.get(lower(r.MemberUPN)).LastActivityDateTime) == null;
+    const unseen = r => ReportInventory.used(users.get(lower(r.MemberUPN))).at == null;
     // An emergency account is meant to stay unused, so a quiet one is no finding.
     const saved = ReportReach.json(f.check('ENTRA-BREAKGLASS-001')?.evidence?.raw);
     const emergency = new Set([].concat(saved?.Accounts || []).filter(Boolean).map(a => lower(a.UserPrincipalName)));
@@ -12872,7 +12874,7 @@ const ReportExposures = (() => {
     };
   }
   const activity = (f, row) => {
-    const last = ReportInventory.time(row.LastActivityDateTime) ?? ReportInventory.time(row.LastSignInDateTime);
+    const last = ReportInventory.used(row).at;
     const age = ReportInventory.time(row.CreatedDateTime);
     const days = t => Math.floor((f.asOf - t) / ReportInventory.day);
     if (/^unavailable$/i.test(row.SignInDataStatus)) return null;
@@ -14530,6 +14532,29 @@ const ReportInventory = (() => {
     const n = Number(value);
     return value === '' || value == null || !Number.isFinite(n) ? null : n;
   };
+  // Microsoft records which sign-ins succeeded since 1 December 2023. An older account with only
+  // failed attempts since then has not been used for at least that long, so it counts as used
+  // before that day (#1486). A file without attempts comes from an older version.
+  const recordedSince = Date.UTC(2023, 11, 1);
+  function used(row) {
+    const last = time(row.LastActivityDateTime),
+      attempt = time(row.LastAttemptDateTime),
+      created = time(row.CreatedDateTime);
+    if (last != null) return {
+      at: last,
+      text: date(row.LastActivityDateTime)
+    };
+    if (attempt != null && (created == null || created < recordedSince)) return {
+      at: recordedSince - 1,
+      before: true,
+      text: 'Before December 2023'
+    };
+    const old = 'LastAttemptDateTime' in row ? null : time(row.LastSignInDateTime);
+    return {
+      at: old,
+      text: old == null ? '' : date(row.LastSignInDateTime)
+    };
+  }
   function asOf(model) {
     return time(model.data.assessedAt) ?? Date.now();
   }
@@ -14590,6 +14615,7 @@ const ReportInventory = (() => {
     day,
     time,
     date,
+    used,
     yes,
     num,
     asOf,
@@ -15428,7 +15454,9 @@ const ReportAccounts = (() => {
       const upn = lower(row.UserPrincipalName);
       const m = mfa.get(upn)?.[0];
       const assigned = [...new Set([...(roles.get('id:' + lower(row.ObjectId)) || []), ...(roles.get('upn:' + upn) || [])])].filter(Boolean).sort();
-      const last = ReportInventory.time(row.LastActivityDateTime);
+      const use = ReportInventory.used(row),
+        last = use.at;
+      const attempt = ReportInventory.time(row.LastAttemptDateTime);
       const created = ReportInventory.time(row.CreatedDateTime);
       const known = !/^unavailable$/i.test(row.SignInDataStatus);
       return Object.assign(row, {
@@ -15436,6 +15464,9 @@ const ReportAccounts = (() => {
         $enabled: ReportInventory.yes(row.AccountEnabled),
         $known: known,
         $last: last,
+        $use: use,
+        // A later attempt that failed can be someone else trying to get in.
+        $failed: attempt != null && (last == null || attempt - last > ReportInventory.day) ? row.LastAttemptDateTime : '',
         $idle: last == null ? null : Math.max(0, Math.floor((asOf - last) / ReportInventory.day)),
         $age: created == null ? null : Math.max(0, Math.floor((asOf - created) / ReportInventory.day)),
         $mfa: !mfaKnown ? 'Not loaded' : !m ? 'No record' : /^true$/i.test(m.IsMfaRegistered) ? 'Registered' : /^false$/i.test(m.IsMfaRegistered) ? 'Not registered' : 'Unknown',
@@ -15456,7 +15487,7 @@ const ReportAccounts = (() => {
   function signals(days) {
     const member = r => /^member$/i.test(r.UserType);
     const older = (r, n) => r.$age == null || r.$age > n;
-    return [...accountTiers.map(t => ['idle' + t.days, 'No sign-in ' + t.label, r => r.$tier === t, 'Enabled account whose latest interactive or non-interactive sign-in was ' + t.label.replace('+', ' or more') + ' before collection.', t.days >= days, t.level]), ['never', 'Never signed in', r => !!r.$tier?.never, 'Enabled account created more than 30 days before collection with no recorded sign-in.', true, 'high'], ['adminNoMfa', 'Admin without MFA', r => r.$roles.length > 0 && r.$mfa === 'Not registered', 'Account with a directory role and no registered MFA method.', true, 'critical'], ['disabledAdmin', 'Disabled with admin roles', r => !r.$enabled && r.$roles.length > 0, 'Disabled account that still holds a directory role. Remove the role even though sign-in is blocked.', true, 'high'], ['disabledLicensed', 'Disabled with licenses', r => !r.$enabled && ReportInventory.num(r.LicenseCount) > 0, 'Disabled account that still consumes licenses.', true, 'medium'], ['disabledDevices', 'Disabled with managed devices', r => !r.$enabled && r.$devices.length > 0, 'Disabled account that still owns Intune-managed devices. Retire or reassign them.', true, 'medium'], ['pending', 'Invitation not accepted', r => /^pendingacceptance$/i.test(r.ExternalUserState) && older(r, 30), 'Guest invited more than 30 days before collection who has not redeemed the invitation.', true, 'low'], ['disabledClean', 'Disabled, fully cleaned up', r => !r.$enabled && !r.$roles.length && !r.$devices.length && !(ReportInventory.num(r.LicenseCount) > 0), 'Disabled account with no licenses, admin roles or managed devices.', false, 'info'], ['admins', 'Admin roles', r => r.$roles.length > 0, 'Account with at least one directory role.', false], ['noMfa', 'Member without MFA', r => r.$enabled && member(r) && !r.$system && r.$mfa === 'Not registered', 'Enabled member account with no registered MFA method.', false], ['system', 'System account', r => !!r.$system, 'Enabled account that belongs to no person: directory sync, an Exchange system mailbox or a Bookings calendar. It cannot register MFA, so check that nobody can sign in with it.', false], ['unlicensed', 'Unlicensed member', r => r.$enabled && member(r) && ReportInventory.num(r.LicenseCount) === 0, 'Often a service, shared or resource account. Confirm it has an owner.', false], ['guests', 'Guests', r => /^guest$/i.test(r.UserType), 'External guest account.', false]];
+    return [...accountTiers.map(t => ['idle' + t.days, 'No sign-in ' + t.label, r => r.$tier === t, 'Enabled account whose latest successful sign-in, interactive or not, was ' + t.label.replace('+', ' or more') + ' before collection.', t.days >= days, t.level]), ['never', 'Never signed in', r => !!r.$tier?.never, 'Enabled account created more than 30 days before collection with no successful sign-in recorded.', true, 'high'], ['adminNoMfa', 'Admin without MFA', r => r.$roles.length > 0 && r.$mfa === 'Not registered', 'Account with a directory role and no registered MFA method.', true, 'critical'], ['disabledAdmin', 'Disabled with admin roles', r => !r.$enabled && r.$roles.length > 0, 'Disabled account that still holds a directory role. Remove the role even though sign-in is blocked.', true, 'high'], ['disabledLicensed', 'Disabled with licenses', r => !r.$enabled && ReportInventory.num(r.LicenseCount) > 0, 'Disabled account that still consumes licenses.', true, 'medium'], ['disabledDevices', 'Disabled with managed devices', r => !r.$enabled && r.$devices.length > 0, 'Disabled account that still owns Intune-managed devices. Retire or reassign them.', true, 'medium'], ['pending', 'Invitation not accepted', r => /^pendingacceptance$/i.test(r.ExternalUserState) && older(r, 30), 'Guest invited more than 30 days before collection who has not redeemed the invitation.', true, 'low'], ['disabledClean', 'Disabled, fully cleaned up', r => !r.$enabled && !r.$roles.length && !r.$devices.length && !(ReportInventory.num(r.LicenseCount) > 0), 'Disabled account with no licenses, admin roles or managed devices.', false, 'info'], ['admins', 'Admin roles', r => r.$roles.length > 0, 'Account with at least one directory role.', false], ['noMfa', 'Member without MFA', r => r.$enabled && member(r) && !r.$system && r.$mfa === 'Not registered', 'Enabled member account with no registered MFA method.', false], ['system', 'System account', r => !!r.$system, 'Enabled account that belongs to no person: directory sync, an Exchange system mailbox or a Bookings calendar. It cannot register MFA, so check that nobody can sign in with it.', false], ['unlicensed', 'Unlicensed member', r => r.$enabled && member(r) && ReportInventory.num(r.LicenseCount) === 0, 'Often a service, shared or resource account. Confirm it has an owner.', false], ['guests', 'Guests', r => /^guest$/i.test(r.UserType), 'External guest account.', false]];
   }
   return {
     keyOf,
@@ -15554,7 +15585,8 @@ function AccountDetail({
       'MFA': row.$mfa + (m?.MfaStrength ? ' · ' + m.MfaStrength : ''),
       'Registered methods': m?.MethodsRegistered,
       'Default method': m?.DefaultMfaMethod,
-      'Days since sign-in': row.$idle ?? (row.$known ? 'Never' : 'Unavailable')
+      'Days since sign-in': row.$use.before ? 'No success since December 2023' : row.$idle ?? (row.$known ? 'Never' : 'Unavailable'),
+      'Last failed attempt': row.$failed ? ReportInventory.date(row.$failed) : undefined
     }
   }), /*#__PURE__*/React.createElement("form", {
     className: "inv-note",
@@ -15678,10 +15710,11 @@ function InventoryAccounts({
     key: '$last',
     label: 'Last sign-in',
     type: 'date',
-    value: r => r.$last != null ? r.LastActivityDateTime : r.$known ? 'Never' : 'Unavailable'
+    value: r => r.$last != null ? r.$use.text : r.$known ? 'Never' : 'Unavailable',
+    sortValue: r => r.$last == null ? '' : new Date(r.$last).toISOString()
   }, {
     key: 'LastSignInDateTime',
-    label: 'Last interactive sign-in',
+    label: 'Last interactive attempt',
     type: 'date',
     hidden: true,
     render: r => {
@@ -15690,6 +15723,12 @@ function InventoryAccounts({
       const ago = Math.max(0, Math.floor((ReportInventory.asOf(model) - at) / ReportInventory.day));
       return ReportInventory.date(r.LastSignInDateTime) + ' (' + ago + (ago === 1 ? ' day' : ' days') + ' earlier)';
     }
+  }, {
+    key: '$failed',
+    label: 'Last failed attempt',
+    type: 'date',
+    hidden: true,
+    value: r => r.$failed
   }, {
     key: '$idle',
     label: 'Days idle',
@@ -16561,7 +16600,7 @@ const ReportOutside = (() => {
       add([home], 'Guest account', r.DisplayName || r.UserPrincipalName, [held.names.join(', '), off && 'Sign-in blocked', /^member$/i.test(r.UserType) && 'Counted as a member', /^pendingacceptance$/i.test(r.ExternalUserState) && 'Invitation not accepted'].filter(Boolean).join(' · '), {
         ...standing(held, !off, 'The guest ' + (r.DisplayName || r.UserPrincipalName)),
         added: at(r.CreatedDateTime),
-        used: at(r.LastActivityDateTime) ?? at(r.LastSignInDateTime),
+        used: lastUse(r),
         dated: !/^unavailable$/i.test(r.SignInDataStatus),
         records: record('users', r)
       });
@@ -16706,6 +16745,11 @@ const ReportOutside = (() => {
     };
   }
 
+  // Failed attempts are no use, and a day is shown only when there is one.
+  const lastUse = r => {
+    const use = ReportInventory.used(r);
+    return use.before ? null : use.at;
+  };
   // Paths that share a domain or a tenant belong to one party. An app's domains join its publisher to its guests.
   function build(model) {
     const {
@@ -16770,7 +16814,7 @@ const ReportOutside = (() => {
           ...access,
           hint: true,
           added: ReportInventory.time(r.CreatedDateTime),
-          used: ReportInventory.time(r.LastActivityDateTime) ?? ReportInventory.time(r.LastSignInDateTime),
+          used: lastUse(r),
           dated: !/^unavailable$/i.test(r.SignInDataStatus),
           records: {
             tab: 'users',

@@ -3,8 +3,9 @@
     Finds Entra ID users who have not signed in for a specified number of days.
 .DESCRIPTION
     Queries Microsoft Graph for user accounts and their last sign-in activity.
-    Returns users whose last interactive or non-interactive sign-in exceeds the
-    specified threshold. Useful for identifying stale accounts during security
+    Returns users whose last successful sign-in, interactive or not, is older than the
+    specified threshold. LastSignIn, LastNonInteractiveSignIn and LastAttempt count
+    failed attempts too, because Graph does. Useful for identifying stale accounts during security
     reviews and tenant cleanups.
 
     Requires Microsoft.Graph.Users module and User.Read.All permission.
@@ -43,8 +44,9 @@ $ErrorActionPreference = 'Stop'
 
 # Verify Graph connection
 if (-not (Assert-GraphConnection)) { return }
+. (Join-Path -Path $PSScriptRoot -ChildPath '../Common/AccountUse.ps1')
 
-$cutoffDate = (Get-Date).AddDays(-$DaysInactive).ToString('yyyy-MM-ddTHH:mm:ssZ')
+$cutoffDate = [datetime]::UtcNow.AddDays(-$DaysInactive)
 
 # Build the filter
 $filter = "accountEnabled eq true"
@@ -77,13 +79,11 @@ $inactiveUsers = foreach ($user in $users) {
     $lastSignIn = $user.SignInActivity.LastSignInDateTime
     $lastNonInteractive = $user.SignInActivity.LastNonInteractiveSignInDateTime
 
-    # Use the most recent of interactive or non-interactive sign-in
-    $lastActivity = @($lastSignIn, $lastNonInteractive) |
-        Where-Object { $_ } |
-        Sort-Object -Descending |
-        Select-Object -First 1
+    # A failed attempt is not use (#1486)
+    $use = Get-AccountUse -SignInActivity $user.SignInActivity
+    $lastActivity = $use.LastUse
 
-    # Include if never signed in or last activity before cutoff
+    # Include if no sign-in ever succeeded or the last one is before the cutoff
     $isInactive = (-not $lastActivity) -or ($lastActivity -lt $cutoffDate)
 
     if ($isInactive) {
@@ -95,7 +95,8 @@ $inactiveUsers = foreach ($user in $users) {
             LastSignIn        = $lastSignIn
             LastNonInteractiveSignIn = $lastNonInteractive
             LastActivity      = $lastActivity
-            DaysSinceActivity = if ($lastActivity) { [math]::Round(((Get-Date) - [datetime]$lastActivity).TotalDays) } else { 'Never' }
+            LastAttempt       = $use.LastAttempt
+            DaysSinceActivity = if ($lastActivity) { [math]::Round(([datetime]::UtcNow - $lastActivity).TotalDays) } elseif ($use.AttemptsOnly) { 'No success since December 2023' } else { 'Never' }
             CreatedDate       = $user.CreatedDateTime
         }
     }

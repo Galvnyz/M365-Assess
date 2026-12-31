@@ -144,10 +144,11 @@ const ReportExposures = (() => {
     const idle = r => {
       const row = users.get(lower(r.MemberUPN));
       if (!row || !yes(row.AccountEnabled) || /^unavailable$/i.test(row.SignInDataStatus)) return null;
-      const last = ReportInventory.time(row.LastSignInDateTime);
-      return last == null ? Infinity : Math.floor((f.asOf - last) / ReportInventory.day);
+      // The interactive date counts failed attempts, so the last success limits it.
+      const tried = ReportInventory.time(row.LastSignInDateTime), used = ReportInventory.used(row).at;
+      return tried == null || used == null ? Infinity : Math.floor((f.asOf - Math.min(tried, used)) / ReportInventory.day);
     };
-    const unseen = r => ReportInventory.time(users.get(lower(r.MemberUPN)).LastActivityDateTime) == null;
+    const unseen = r => ReportInventory.used(users.get(lower(r.MemberUPN))).at == null;
     // An emergency account is meant to stay unused, so a quiet one is no finding.
     const saved = ReportReach.json(f.check('ENTRA-BREAKGLASS-001')?.evidence?.raw);
     const emergency = new Set([].concat(saved?.Accounts || []).filter(Boolean).map(a => lower(a.UserPrincipalName)));
@@ -520,7 +521,7 @@ const ReportExposures = (() => {
   }
 
   const activity = (f, row) => {
-    const last = ReportInventory.time(row.LastActivityDateTime) ?? ReportInventory.time(row.LastSignInDateTime);
+    const last = ReportInventory.used(row).at;
     const age = ReportInventory.time(row.CreatedDateTime);
     const days = t => Math.floor((f.asOf - t) / ReportInventory.day);
     if (/^unavailable$/i.test(row.SignInDataStatus)) return null;

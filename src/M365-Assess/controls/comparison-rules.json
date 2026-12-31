@@ -33,6 +33,13 @@
         "INTUNE-REMOTEVPN-001", "INTUNE-REMOVABLEMEDIA-001", "INTUNE-UPDATE-001", "INTUNE-VPNCONFIG-001",
         "INTUNE-WIFI-001", "SPO-SITE-003"
       ]
+    },
+    {
+      "since": "3.6.0",
+      "checkIds": [
+        "CA-EXCLUSION-001", "CA-LOCKOUT-001", "CA-SIGNINRISK-001", "CA-USERRISK-001", "ENTRA-BREAKGLASS-001",
+        "ENTRA-BREAKGLASS-002", "ENTRA-HYBRID-002", "ENTRA-STALEADMIN-001"
+      ]
     }
   ],
   "newChecks": [
@@ -57,6 +64,7 @@
     "$comment": "Text that moves from day to day while the setting stays the same. It is left out of the comparison and still shown in the report. A checkId of * applies to every check.",
     "patterns": [
       { "checkId": "*", "pattern": "\\b\\d+ days? ago\\b" },
+      { "checkId": "*", "pattern": ", attempts without success until \\d{4}-\\d{2}-\\d{2}" },
       { "checkId": "*", "pattern": "\\bexamined (\\d+) of \\1\\b" },
       { "checkId": "DEFENDER-SECUREMON-001", "pattern": "^Score: .*$" },
       { "checkId": "DEFENDER-VULNSCAN-001", "pattern": "Secure Score date: [^,]+" },

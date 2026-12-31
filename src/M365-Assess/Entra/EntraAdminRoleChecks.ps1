@@ -1273,16 +1273,16 @@ if ($syncServiceAccounts.Count) {
         }
         catch { Write-Verbose "Could not read the sign-in activity of a directory sync account: $_" }
         $activity = if ($detail) { $detail['signInActivity'] }
-        $lastUse = @($activity.lastSignInDateTime, $activity.lastNonInteractiveSignInDateTime | Where-Object { $_ } |
-            ForEach-Object { ([datetime]$_).ToUniversalTime() } | Sort-Object -Descending) | Select-Object -First 1
-        $state = if (-not $detail -or ($detail['accountEnabled'] -ne $false -and -not $lastUse)) { 'NotRead' }
+        $use = Get-AccountUse -SignInActivity $activity
+        $lastUse = $use.LastUse
+        $state = if (-not $detail -or ($detail['accountEnabled'] -ne $false -and -not $use.LastAttempt)) { 'NotRead' }
                  elseif ($detail['accountEnabled'] -eq $false) { 'Disabled' }
-                 elseif ($lastUse -lt [datetime]::UtcNow.AddDays(-$syncUnusedDays)) { 'Unused' }
+                 elseif (-not $lastUse -or $lastUse -lt [datetime]::UtcNow.AddDays(-$syncUnusedDays)) { 'Unused' }
                  else { 'InUse' }
         $stateText = switch ($state) {
             'NotRead'  { 'last sign-in not available' }
             'Disabled' { 'disabled' }
-            'Unused'   { "enabled, last sign-in $($lastUse.ToString('yyyy-MM-dd'))" }
+            'Unused'   { "enabled, $($use.Text)" }
             default    { 'in use' }
         }
         [PSCustomObject]@{ Id = [string]$account.User['id']; UserPrincipalName = [string]$account.User['userPrincipalName']; State = $state; LastSignIn = if ($lastUse) { $lastUse.ToString('yyyy-MM-dd') } else { '' }; Text = $stateText }
@@ -1338,8 +1338,7 @@ else {
             }
             $activity = Invoke-SafeGraphRequest @graphParams
             $signIn = if ($activity) { $activity['signInActivity'] } else { $null }
-            $last = if ($signIn) { $signIn['lastSignInDateTime'] } else { $null }
-            $lastSignIn = if ($last) { 'last sign-in ' + ([datetime]$last).ToUniversalTime().ToString('yyyy-MM-dd') } elseif ($signIn) { 'no sign-in recorded' } else { $lastSignIn }
+            if ($signIn) { $lastSignIn = (Get-AccountUse -SignInActivity $signIn).Text }
         }
         catch {
             Write-Verbose "Could not read sign-in activity for $($account['displayName']): $_"

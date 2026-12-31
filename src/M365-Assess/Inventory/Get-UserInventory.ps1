@@ -4,10 +4,16 @@
 .DESCRIPTION
     Enumerates every user object in Microsoft Entra ID via Microsoft Graph and
     records one row per account: type, enabled state, sync source, licences,
-    creation date, last interactive and non-interactive sign-in, guest
-    invitation state, department and job title. The report's Inventory view
+    creation date, sign-in dates, guest invitation state, department and job
+    title. The report's Inventory view
     joins these rows with the MFA and admin role reports so a reviewer can find
     stale, unused, unlicensed or unexpected accounts.
+
+    LastActivityDateTime is the last successful sign-in of any kind. The other
+    sign-in dates count failed attempts too, because Graph does: LastSignInDateTime
+    (interactive), LastNonInteractiveSignIn and LastAttemptDateTime (the latest).
+    An empty LastActivityDateTime next to an attempt means that no sign-in
+    succeeded since December 2023, when Microsoft began to record this.
 
     Sign-in activity requires AuditLog.Read.All and Microsoft Entra ID P1. When
     it is unavailable the collector retries without it and records
@@ -33,6 +39,7 @@ param(
     [string]$OutputPath
 )
 . (Join-Path -Path $PSScriptRoot -ChildPath '../Common/Invoke-SafeGraphRequest.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath '../Common/AccountUse.ps1')
 
 $ErrorActionPreference = 'Stop'
 
@@ -96,9 +103,10 @@ $results = foreach ($user in $allUsers) {
         $id = [string]$_.skuId
         if ($skuNames.ContainsKey($id)) { $skuNames[$id] } else { $id }
     } | Sort-Object)
+    # The two dates that Graph keeps per kind of sign-in are attempts. Only a success is use (#1486).
+    $use = Get-AccountUse -SignInActivity $(if ($signInAvailable) { $user.signInActivity })
     $interactive = if ($signInAvailable) { ConvertTo-InventoryDate -Value $user.signInActivity.lastSignInDateTime } else { '' }
     $nonInteractive = if ($signInAvailable) { ConvertTo-InventoryDate -Value $user.signInActivity.lastNonInteractiveSignInDateTime } else { '' }
-    $last = @($interactive, $nonInteractive) | Where-Object { $_ } | Sort-Object -Descending | Select-Object -First 1
     [PSCustomObject]@{
         DisplayName                = $user.displayName
         UserPrincipalName          = $user.userPrincipalName
@@ -108,7 +116,8 @@ $results = foreach ($user in $allUsers) {
         CreatedDateTime            = ConvertTo-InventoryDate -Value $user.createdDateTime
         LastSignInDateTime         = $interactive
         LastNonInteractiveSignIn   = $nonInteractive
-        LastActivityDateTime       = if ($last) { $last } else { '' }
+        LastActivityDateTime       = ConvertTo-InventoryDate -Value $use.LastUse
+        LastAttemptDateTime        = ConvertTo-InventoryDate -Value $use.LastAttempt
         SignInDataStatus           = $status
         LicenseCount               = $licenses.Count
         Licenses                   = $licenses -join '; '

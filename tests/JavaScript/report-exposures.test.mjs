@@ -135,6 +135,9 @@ test('X04b · never used, long unused and emergency administrators are told apar
   // A session that renews itself is use, so "never" would be wrong.
   const renewed = table('27-User-Inventory.csv', headers, [row('New', {LastSignInDateTime:''}, '2026-01-10T00:00:00Z')]);
   assert.match(one(exp.build(model([], [renewed, held])), 'administrators').sentence, /1 has not signed in interactively for more than 90 days/);
+  // An attempt that failed yesterday is not a sign-in.
+  const tried = {...renewed, headers:[...headers, 'LastAttemptDateTime'], rows:[[...row('New', {LastSignInDateTime:'2026-01-14T00:00:00Z'}, '2025-01-01T00:00:00Z'), '2026-01-14T00:00:00Z']]};
+  assert.match(one(exp.build(model([], [tried, held])), 'administrators').sentence, /1 has not signed in interactively for 379 days/);
 });
 
 test('X05 · legacy mail: enabled accounts excluded from the block are joined with MFA and SMTP sign-in', () => {

@@ -108,6 +108,7 @@
         'Common\CaPolicyAudience.ps1'
         'Common\MfaScope.ps1'
         'Common\CaPolicyOverlap.ps1'
+        'Common\AccountUse.ps1'
         'Common\EmergencyAccess.ps1'
         'Common\Get-ExoAuditConfig.ps1'
         'Common\ConvertTo-SafeCellValue.ps1'

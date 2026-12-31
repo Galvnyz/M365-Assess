@@ -17,6 +17,17 @@ const ReportInventory = (() => {
     const n = Number(value);
     return value === '' || value == null || !Number.isFinite(n) ? null : n;
   };
+  // Microsoft records which sign-ins succeeded since 1 December 2023. An older account with only
+  // failed attempts since then has not been used for at least that long, so it counts as used
+  // before that day (#1486). A file without attempts comes from an older version.
+  const recordedSince = Date.UTC(2023, 11, 1);
+  function used(row) {
+    const last = time(row.LastActivityDateTime), attempt = time(row.LastAttemptDateTime), created = time(row.CreatedDateTime);
+    if (last != null) return {at:last, text:date(row.LastActivityDateTime)};
+    if (attempt != null && (created == null || created < recordedSince)) return {at:recordedSince - 1, before:true, text:'Before December 2023'};
+    const old = 'LastAttemptDateTime' in row ? null : time(row.LastSignInDateTime);
+    return {at:old, text:old == null ? '' : date(row.LastSignInDateTime)};
+  }
   function asOf(model) {
     return time(model.data.assessedAt) ?? Date.now();
   }
@@ -62,7 +73,7 @@ const ReportInventory = (() => {
     if (Array.isArray(v)) return v.join(', ');
     return column.type === 'date' ? date(v) : ReportAssessment.text(v);
   };
-  return {day, time, date, yes, num, asOf, source, records, systemAccounts, count, compare, value, shown, collator};
+  return {day, time, date, used, yes, num, asOf, source, records, systemAccounts, count, compare, value, shown, collator};
 })();
 
 const inventoryDays = (model, days) => row => {

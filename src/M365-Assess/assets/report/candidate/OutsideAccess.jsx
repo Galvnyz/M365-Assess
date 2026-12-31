@@ -71,7 +71,7 @@ const ReportOutside = (() => {
       const off = !ReportInventory.yes(r.AccountEnabled);
       add([home], 'Guest account', r.DisplayName || r.UserPrincipalName, [held.names.join(', '), off && 'Sign-in blocked', /^member$/i.test(r.UserType) && 'Counted as a member',
         /^pendingacceptance$/i.test(r.ExternalUserState) && 'Invitation not accepted'].filter(Boolean).join(' · '),
-      {...standing(held, !off, 'The guest ' + (r.DisplayName || r.UserPrincipalName)), added:at(r.CreatedDateTime), used:at(r.LastActivityDateTime) ?? at(r.LastSignInDateTime), dated:!/^unavailable$/i.test(r.SignInDataStatus), records:record('users', r)});
+      {...standing(held, !off, 'The guest ' + (r.DisplayName || r.UserPrincipalName)), added:at(r.CreatedDateTime), used:lastUse(r), dated:!/^unavailable$/i.test(r.SignInDataStatus), records:record('users', r)});
     }
     const apps = read('06b-Enterprise-Apps.csv').filter(r => /^outside publisher$/i.test(r.Origin) && !ReportInventory.yes(r.IsAssessmentApp)).map(r => {
       const hobby = lower(r.PublisherTenantId) === personalApps;
@@ -145,6 +145,8 @@ const ReportOutside = (() => {
     return {out, members};
   }
 
+  // Failed attempts are no use, and a day is shown only when there is one.
+  const lastUse = r => { const use = ReportInventory.used(r); return use.before ? null : use.at; };
   // Paths that share a domain or a tenant belong to one party. An app's domains join its publisher to its guests.
   function build(model) {
     const {out, members} = paths(model);
@@ -189,7 +191,7 @@ const ReportOutside = (() => {
         const text = lower(r.DisplayName) + ' ' + lower(r.UserPrincipalName).split('@')[0];
         if (!words.some(w => new RegExp('(^|[^a-z0-9])' + w.replace(/[^a-z0-9]/g, '\\$&') + '([^a-z0-9]|$)').test(text))) continue;
         row.paths.push({type:'Account', name:r.DisplayName || r.UserPrincipalName, detail:['Name matches this party', held.join(', '), !ReportInventory.yes(r.AccountEnabled) && 'Sign-in blocked'].filter(Boolean).join(' · '),
-          ...access, hint:true, added:ReportInventory.time(r.CreatedDateTime), used:ReportInventory.time(r.LastActivityDateTime) ?? ReportInventory.time(r.LastSignInDateTime),
+          ...access, hint:true, added:ReportInventory.time(r.CreatedDateTime), used:lastUse(r),
           dated:!/^unavailable$/i.test(r.SignInDataStatus), records:{tab:'users', ordinals:[r.$ordinal]}});
       }
     }
