@@ -283,7 +283,7 @@ function fullDocument(doc, props) {
 
   w.chapter('How to read this report');
   const goals = [];
-  w.text('This document has the whole assessment written out: every check, what was found and how to fix it. You do not have to read all of it. The first chapters say what matters most and what to do. The others are there to look things up. A very long list stops after ' + fullDocumentLimit + ' rows and says so.');
+  w.text('This document has the whole assessment written out: every check, what was found and how to fix it. You do not have to read all of it. The first chapters say what matters most and what to do. The others are there to look things up. A very long list stops after ' + fullDocumentLimit + ' rows and says so. The top of every page shows the number and the name of the part that you are in.');
   const table = el(w.main,'div');
   w.add('h3','What each check tells you');
   w.table(w.main,['Part','What it says'],[
@@ -350,7 +350,7 @@ function fullDocument(doc, props) {
   if (dates.length) {
     goals.push(['See what Microsoft switches off, and when',w.chapter('Coming up','Microsoft switches these off. What uses them stops working, even if nothing is wrong today. The dates do not change a score.')]);
     for (const entry of dates) {
-      w.part(entry.when + ' · ' + entry.title);
+      w.part(entry.title + ' · ' + entry.when);
       w.text(entry.text + ' ' + entry.stops);
       w.text('What to do: ' + entry.action);
       if (entry.items.length) w.listed(w.main,entry.headers,entry.items);
@@ -418,6 +418,5 @@ function fullDocument(doc, props) {
       el(a,'span',title);
     }
   }
-  el(nav,'p','The top of every page shows the number and the name of the part that you are in.','muted');
   w.finish();
 }

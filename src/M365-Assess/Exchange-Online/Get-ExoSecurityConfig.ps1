@@ -465,7 +465,7 @@ else {
             RecommendedValue   = 'No mailbox, or only the few that a device or app still needs'
             Status             = if ($smtpAllowed) { 'Warning' } else { 'Pass' }
             CheckId            = 'EXO-SMTPAUTH-001'
-            Remediation        = 'Find out which device or app sends through each mailbox, and move it to OAuth or to a connector for SMTP relay. Then turn SMTP AUTH off for the mailbox: Set-CASMailbox -Identity <mailbox> -SmtpClientAuthenticationDisabled $true. For the organization: Set-TransportConfig -SmtpClientAuthenticationDisabled $true.'
+            Remediation        = 'Find out which device or app sends through each mailbox, and move it to OAuth or to a connector for SMTP relay. Then turn SMTP AUTH off for the mailbox. Run: Set-CASMailbox -Identity <mailbox> -SmtpClientAuthenticationDisabled $true. Turn it off for the organization too. Run: Set-TransportConfig -SmtpClientAuthenticationDisabled $true.'
             Evidence           = [PSCustomObject]@{ OrganizationAllows = -not $smtpAuthDisabled; Allowed = $smtpAllowed; Mailboxes = $casMailboxes.Count; TurnedOn = @($smtpEnabled | Select-Object -First 200) }
             EvidenceSource     = 'Get-TransportConfig, Get-CASMailbox'
             CollectionMethod   = 'Direct'
@@ -1108,7 +1108,7 @@ else {
             RecommendedValue   = 'Off, or on only for named apps that are about to move to Microsoft Graph'
             Status             = switch ($ewsState) { 'Off' { 'Pass' } 'NotSet' { 'Warning' } default { 'Review' } }
             CheckId            = 'EXO-EWS-001'
-            Remediation        = 'Microsoft 365 admin center > Reports > Usage > Exchange > EWS usage shows which apps still use it. Ask each vendor for a version that uses Microsoft Graph. Then turn EWS off: Set-OrganizationConfig -EwsEnabled $false. To keep it for a few apps until then: Set-OrganizationConfig -EwsEnabled $true -EwsAllowedAppIDs "<app ID>,<app ID>". This replaces the whole list.'
+            Remediation        = 'Microsoft 365 admin center > Reports > Usage > Exchange > EWS usage shows which apps still use it. Ask each vendor for a version that uses Microsoft Graph, then turn EWS off. Run: Set-OrganizationConfig -EwsEnabled $false. To keep it for a few apps until Microsoft switches it off, name all of them, because the command replaces the whole list. Run: Set-OrganizationConfig -EwsEnabled $true -EwsAllowedAppIDs "<app ID>,<app ID>".'
             Evidence           = [PSCustomObject]@{ State = $ewsState; AllowedAppIds = $ewsApps }
             EvidenceSource     = 'Get-OrganizationConfig (EwsEnabled, EwsAllowedAppIDs)'
             CollectionMethod   = 'Direct'
