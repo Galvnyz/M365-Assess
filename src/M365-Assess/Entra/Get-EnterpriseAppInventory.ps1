@@ -17,6 +17,10 @@
         offered in US Government L4/L5 or China. SignInDataStatus says whether it
         was read, so "no sign-in" is never inferred from missing data.
 
+    An AI agent with its own identity in Entra ID is one of these service principals. The
+    Agent columns add what only its own type returns: the blueprint it is made from, the
+    app that created it, its owners and its sponsors. They stay blank for other apps.
+
     Microsoft Graph also names the organization behind each outside publisher tenant.
     A publisher whose default domain is microsoft.com, or a subdomain of it, is
     Microsoft itself. Without that lookup only the listed Microsoft tenants are known.
@@ -58,7 +62,9 @@ function ConvertTo-AppDate {
 
 function Get-GraphList {
     param([string]$Uri, [switch]$Quiet)
-    $params = @{ Uri = $Uri; ExpectCollection = $true; ErrorAction = 'Stop' }
+    # Graph returns 100 service principals per page whatever $top says, and a tenant can hold
+    # thousands of agent identities, so the usual limit of 100 pages is too low here.
+    $params = @{ Uri = $Uri; ExpectCollection = $true; MaxPages = 1000; ErrorAction = 'Stop' }
     # The caller explains the failure itself, or has a fallback.
     if ($Quiet) { $params['WarningAction'] = 'SilentlyContinue' }
     $response = Invoke-SafeGraphRequest @params
@@ -265,6 +271,52 @@ if ($tenantId -and $outsideTenants.Count) {
     catch { Write-Verbose "Could not look up the publisher tenants: $_" }
 }
 
+function Get-AppOrigin {
+    param([Parameter(Mandatory)]$App)
+    $ownerTenant = [string]$App['appOwnerOrganizationId']
+    # An Entra agent identity has no publisher tenant. It belongs to the agent that this tenant runs.
+    if ($App['servicePrincipalType'] -eq 'ManagedIdentity') { return 'Managed identity' }
+    if ($App['servicePrincipalType'] -eq 'ServiceIdentity') { return 'Agent identity' }
+    if ([string]$App['appId'] -in $microsoftAppIds -or $ownerTenant -in $microsoftTenantIds -or $publishers[$ownerTenant].Domain -match '^(.+\.)?microsoft\.com$') { return 'Microsoft' }
+    if (-not $tenantId -or -not $ownerTenant) { return 'Unknown' }
+    if ($ownerTenant -eq $tenantId) { return 'This tenant' }
+    return 'Outside publisher'
+}
+
+# ------------------------------------------------------------------
+# AI agents: the blueprint, the creator and the people who are responsible. Only the typed
+# list has them, and Graph expands one relationship per query. Tenants without agents skip it.
+# ------------------------------------------------------------------
+$agents = @{}
+$agentPeople = @{ owners = @{}; sponsors = @{} }
+$agentStatus = 'Available'
+$appByAppId = @{}
+if (@($servicePrincipals | Where-Object { $_['servicePrincipalType'] -eq 'ServiceIdentity' }).Count) {
+    foreach ($app in $servicePrincipals) { $appByAppId[[string]$app['appId']] = $app }
+    $agentFields = 'id,agentIdentityBlueprintId,createdByAppId,disabledByMicrosoftStatus'
+    try {
+        foreach ($relation in 'owners', 'sponsors') {
+            foreach ($agent in (Get-GraphList -Quiet -Uri "/v1.0/servicePrincipals/microsoft.graph.agentIdentity?`$select=$agentFields&`$expand=$relation")) {
+                $agents[[string]$agent['id']] = $agent
+                $agentPeople[$relation][[string]$agent['id']] = @(foreach ($person in @($agent[$relation] | Where-Object { $_ })) {
+                    $name = @($person['userPrincipalName'], $person['displayName'], $person['id'] | Where-Object { $_ })[0]
+                    # An app can own an agent, and a group can sponsor one. Neither is a person.
+                    switch -Wildcard ([string]$person['@odata.type']) {
+                        '*servicePrincipal' { "$name (app)" }
+                        '*group' { "$name (group)" }
+                        default { [string]$name }
+                    }
+                }) -join '; '
+            }
+        }
+        Write-Verbose "Read the details of $($agents.Count) AI agents"
+    }
+    catch {
+        $agentStatus = 'Unavailable'
+        Write-Warning "Could not read who is responsible for the AI agents; their owners and sponsors are blank: $_"
+    }
+}
+
 # ------------------------------------------------------------------
 # One row per app
 # ------------------------------------------------------------------
@@ -273,13 +325,13 @@ $results = foreach ($app in $servicePrincipals) {
     $appId = [string]$app['appId']
     $owner = [string]$app['appOwnerOrganizationId']
     $publisher = $publishers[$owner]
-    # An Entra agent identity has no publisher tenant. It belongs to the agent that this tenant runs.
-    $origin = if ($app['servicePrincipalType'] -eq 'ManagedIdentity') { 'Managed identity' }
-    elseif ($app['servicePrincipalType'] -eq 'ServiceIdentity') { 'Agent identity' }
-    elseif ($appId -in $microsoftAppIds -or $owner -in $microsoftTenantIds -or $publisher.Domain -match '^(.+\.)?microsoft\.com$') { 'Microsoft' }
-    elseif (-not $tenantId -or -not $owner) { 'Unknown' }
-    elseif ($owner -eq $tenantId) { 'This tenant' }
-    else { 'Outside publisher' }
+    $origin = Get-AppOrigin -App $app
+    $agent = $agents[$id]
+    $blueprintId = if ($agent) { [string]$agent['agentIdentityBlueprintId'] } else { '' }
+    $creatorId = if ($agent) { [string]$agent['createdByAppId'] } else { '' }
+    $blueprint = if ($blueprintId) { $appByAppId[$blueprintId] }
+    $creator = if ($creatorId) { $appByAppId[$creatorId] }
+    $blueprintGrants = @(if ($blueprint -and $appGrants.ContainsKey([string]$blueprint['id'])) { $appGrants[[string]$blueprint['id']] })
 
     # The publisher's default domain comes first; the app's own addresses add what else it uses.
     $domains = @(if ($origin -eq 'Outside publisher') { $publisher.Domain; Get-AppDomain -Url (@($app['homepage']) + @($app['replyUrls'])) })
@@ -317,6 +369,15 @@ $results = foreach ($app in $servicePrincipals) {
         SignInDataStatus       = if ($signIns) { 'Available' } else { 'Unavailable' }
         IsAssessmentApp        = [bool]($assessmentAppId -and $appId -eq $assessmentAppId)
         ObjectId               = $id
+        AgentBlueprint         = if ($blueprint) { [string]$blueprint['displayName'] } else { $blueprintId }
+        AgentBlueprintOrigin   = if ($blueprint) { Get-AppOrigin -App $blueprint } else { '' }
+        # An agent can inherit what its blueprint holds. Graph does not say on the agent whether it does.
+        AgentBlueprintAccess   = @($blueprintGrants.Label | Where-Object { $_ } | Sort-Object -Unique) -join '; '
+        AgentCreatedBy         = if ($creator) { [string]$creator['displayName'] } else { $creatorId }
+        AgentOwners            = [string]$agentPeople['owners'][$id]
+        AgentSponsors          = [string]$agentPeople['sponsors'][$id]
+        AgentMicrosoftStatus   = if ($agent) { [string]$agent['disabledByMicrosoftStatus'] } else { '' }
+        AgentDataStatus        = if ($origin -eq 'Agent identity') { $agentStatus } else { '' }
     }
 }
 # Apps from outside come first. A tenant can hold thousands of Microsoft apps and agent identities.

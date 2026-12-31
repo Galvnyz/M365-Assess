@@ -6,7 +6,7 @@ const oldSections = {
   frameworks: 'compliance', appendix: 'assessment', permissions: 'assessment',
   'identity-intune': 'assessment', 'identity-sharepoint': 'assessment',
   'identity-ad': 'assessment', 'identity-email': 'assessment', decisions: 'assessment',
-  'outside-access': 'inventory',
+  'outside-access': 'inventory', 'ai-agents': 'inventory',
 };
 
 function findingHash(model, row, tab) {
@@ -25,7 +25,7 @@ function reportSections(model) {
   const usable = src => src?.readable && src.rowCount > 0 &&
     (src.canAttach || ReportAssessment.tableFor(model, src).rows?.length);
   const inventory = inventoryDatasets.map(set => ({set, src:(set.files || [set.file]).map(file => ReportInventory.source(model, file)).find(usable)}))
-    .filter(({set, src}) => src && (!set.joined || ReportOutside.build(model).length));
+    .filter(({set, src}) => src && (!set.joined || ReportOutside.build(model).length) && (!set.onlyWithRows || ReportInventory.count(model, src, set.keep)));
   const spo = SharePointReview.sources(model).filter(({src, error}) => !error && usable(src));
   const spoChanges = spo.some(({src}) => src.fileName === SharePointReview.names[2]);
   const {src, policies} = CaAnalysis.inventory(model);
@@ -61,6 +61,7 @@ const tenantPages = [
   {view:'sharepoint', text:'Sites, sharing and broad access'},
   {view:'inventory', text:'Users, groups, devices, mailboxes and apps'},
   {view:'inventory', tab:'outside-access', label:'Outside access', text:'Guests, partners and apps from outside'},
+  {view:'inventory', tab:'ai-agents', label:'AI agents', text:'What they can reach and who is responsible'},
   {view:'value-opportunity', text:'Licensed features that are not in use'},
   {view:'secure-score', text:'What Microsoft measures on devices and in Active Directory'},
 ];
@@ -93,7 +94,7 @@ function parseReportHash(model) {
   if (requested !== view) route.redirect = true;
   else if (legacy) route.anchor = name;
   if (name.startsWith('roadmap-')) route.lane = name === 'roadmap-next' ? 'soon' : name.slice(8);
-  if (['permissions','decisions','outside-access'].includes(name)) route.tab = name;
+  if (['permissions','decisions','outside-access','ai-agents'].includes(name)) route.tab = name;
   if (name.startsWith('identity-') || name === 'appendix') route.tab = 'tenant';
   const direct = ['check','evidence','instance'].includes(name);
   if (!direct && !params.has('check') && !name.startsWith('finding-row-')) return route;

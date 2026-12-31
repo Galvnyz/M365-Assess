@@ -161,3 +161,15 @@ test('The full PDF report names the dates Microsoft switches something off and w
   assert.match(body,/scanner@example\.test/);
   assert.doesNotMatch((await print(t,data,{hiddenElements:['briefing-coming-up']})).body,/Coming up/);
 });
+
+test('The full PDF report has a chapter about AI agents', async t => {
+  const headers = ['DisplayName','Origin','Enabled','PermissionTier','ApplicationPermissions','SignInDataStatus','AgentBlueprint','AgentBlueprintOrigin','AgentSponsors','AgentDataStatus'];
+  const data = fixture();
+  data.reportExtras = {schemaVersion:'1.0', run:{includeReportSources:true}, references:[], sources:[{sourceId:'s1', fileName:'06b-Enterprise-Apps.csv', section:'Identity', collector:'Enterprise Apps', status:'Complete',
+    availability:'Available', sha256:'a'.repeat(64), rowCount:2, headers, rows:[['Mail agent','Agent identity','True','Tier 1','Mail.Send','Available','Studio','Microsoft','','Available'],['Helper','Agent identity','True','None','','Available','Studio','Microsoft','ana@example.test','Available']]}]};
+  const {all, texts} = await print(t,data);
+  assert.ok(texts('h2').some(title => /AI agents$/.test(title)));
+  const tables = all('table').map(table => [...table.querySelectorAll('tbody tr')].map(tr => [...tr.children].map(td => td.textContent)));
+  assert.ok(tables.some(rows => JSON.stringify(rows) === JSON.stringify([['Studio','Microsoft','2','1']])));
+  assert.ok(tables.some(rows => rows.length === 1 && rows[0][0] === 'Mail agent' && /can send mail as anyone \(Mail\.Send\)/.test(rows[0][1]) && rows[0][2] === 'No one'));
+});

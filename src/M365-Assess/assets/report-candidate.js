@@ -1711,6 +1711,107 @@ function ActionsPage(props) {
 }
 reportViews.actions = ActionsPage;
 
+// AI agents that have an identity of their own in Entra ID (#1484). They are rows of the enterprise
+// app inventory, and the Agent columns say where each one comes from and who is responsible.
+const ReportAgents = (() => {
+  const file = '06b-Enterprise-Apps.csv';
+  const is = row => /^agent identity$/i.test(row.Origin);
+  const split = text => ReportPermissions.split(text);
+  // Owners and sponsors are read together. Without them, "no one" would be a guess.
+  const read = row => /^available$/i.test(row.AgentDataStatus);
+  // An app can own an agent, but it can't answer for it. A group can sponsor one.
+  const people = row => [...new Set([...split(row.AgentSponsors), ...split(row.AgentOwners)])].filter(name => !/ \(app\)$/.test(name));
+  const inherited = row => ReportPermissions.list(split(row.AgentBlueprintAccess));
+  const strong = row => ReportPermissions.app(row).high || inherited(row).some(p => p.effect);
+  const state = row => row.AgentMicrosoftStatus && !/^notdisabled$/i.test(row.AgentMicrosoftStatus) ? 'Turned off by Microsoft' : row.Enabled && !ReportInventory.yes(row.Enabled) ? 'Turned off' : row.Enabled ? 'On' : '';
+  const responsible = row => people(row).join(', ') || (read(row) ? 'No one' : 'Not collected');
+  const outside = row => /^outside publisher$/i.test(row.AgentBlueprintOrigin);
+  const recent = (model, row, days) => {
+    const created = ReportInventory.time(row.CreatedDateTime);
+    return created != null && ReportInventory.asOf(model) - created <= days * ReportInventory.day;
+  };
+  const list = model => (ReportInventory.records(model, ReportInventory.source(model, file)).rows || []).filter(is);
+  // The blueprints with the number of agents of each, the largest first.
+  function blueprints(rows) {
+    const groups = new Map();
+    for (const row of rows) {
+      const name = row.AgentBlueprint || 'Not recorded';
+      if (!groups.has(name)) groups.set(name, {
+        name,
+        origin: row.AgentBlueprintOrigin,
+        rows: []
+      });
+      groups.get(name).rows.push(row);
+    }
+    return [...groups.values()].sort((a, b) => b.rows.length - a.rows.length || ReportInventory.collator.compare(a.name, b.name));
+  }
+  function signals(model, all) {
+    const days = 90;
+    return [['responsible', 'No person responsible', row => read(row) && !people(row).length, undefined, false, all.some(row => is(row) && read(row)) ? undefined : {
+      missing: 'Not collected'
+    }], ['strong', 'High access', strong, 'high'], ['outside', 'Blueprint from outside', outside], ['new', 'Created in the last 30 days', row => recent(model, row, 30)], ['unused', 'Last sign-in over ' + days + ' days ago', row => !!row.LastSignInDateTime && inventoryDays(model, days)(row.LastSignInDateTime)]];
+  }
+  return {
+    file,
+    is,
+    read,
+    people,
+    inherited,
+    strong,
+    state,
+    responsible,
+    outside,
+    recent,
+    list,
+    blueprints,
+    signals
+  };
+})();
+function AgentHighest({
+  row
+}) {
+  const passed = ReportAgents.inherited(row).filter(p => p.effect);
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(AppHighest, {
+    row: row
+  }), passed.length > 0 && /*#__PURE__*/React.createElement("small", {
+    className: "perm-why agent-inherits"
+  }, "Its blueprint holds ", /*#__PURE__*/React.createElement(PermissionText, {
+    text: passed[0].name
+  }), passed.length > 1 && ' and ' + ReportPermissions.plural(passed.length - 1, 'more permission') + ' like it', ", which an agent can inherit."));
+}
+function AgentRecord({
+  row
+}) {
+  const passed = ReportPermissions.groups(ReportPermissions.split(row.AgentBlueprintAccess));
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(AppAccess, {
+    row: row,
+    heading: "What this agent can do"
+  }), passed.length > 0 && /*#__PURE__*/React.createElement("div", {
+    className: "perm-access"
+  }, /*#__PURE__*/React.createElement("h3", null, "What its blueprint can do"), /*#__PURE__*/React.createElement("p", null, "An agent can inherit these permissions from ", row.AgentBlueprint, ". This report does not read whether it does."), passed.map(g => /*#__PURE__*/React.createElement(PermissionGroup, {
+    key: g.kind,
+    ...g
+  }))));
+}
+function AgentsNotice({
+  rows
+}) {
+  const {
+    length
+  } = rows;
+  const [most] = ReportAgents.blueprints(rows);
+  const names = new Set(rows.map(row => row.DisplayName)).size;
+  const unread = !rows.some(ReportAgents.read);
+  return /*#__PURE__*/React.createElement("p", null, "These agents have their own identity in Entra ID and can hold access like an app.", length > 1 && most.rows.length > length / 2 && most.name !== 'Not recorded' && /*#__PURE__*/React.createElement(React.Fragment, null, " ", most.rows.length === length ? 'All' : most.rows.length.toLocaleString() + ' of ' + length.toLocaleString(), " are made from one blueprint, ", /*#__PURE__*/React.createElement("b", null, most.name), "."), names < length && /*#__PURE__*/React.createElement(React.Fragment, null, " Many share a name: there are ", names.toLocaleString(), " different names."), unread && /*#__PURE__*/React.createElement(React.Fragment, null, " Microsoft Graph did not return their owners and sponsors, so this page can’t say who is responsible."));
+}
+function AgentsAbout() {
+  return /*#__PURE__*/React.createElement("details", {
+    className: "inv-coverage"
+  }, /*#__PURE__*/React.createElement("summary", null, "What the columns mean"), /*#__PURE__*/React.createElement("dl", {
+    className: "assess-fields"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Responsible"), /*#__PURE__*/React.createElement("dd", null, "The sponsors and owners. A sponsor answers for what the agent is for and how long it stays. Microsoft requires at least one sponsor for each agent. An app that owns an agent does not count.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Blueprint"), /*#__PURE__*/React.createElement("dd", null, "The template that the agent is made from. Turning off a blueprint stops all agents made from it.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Highest access"), /*#__PURE__*/React.createElement("dd", null, "What the agent itself was given. If its blueprint holds strong permissions, they are named too, because an agent can inherit them.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("dt", null, "Last sign-in"), /*#__PURE__*/React.createElement("dd", null, "From Microsoft’s sign-in report for apps. “None recorded” is not proof that nobody uses the agent."))));
+}
+
 // Source identities are assigned before filtering and sorting. All table cells
 // stay positional so duplicate headers, leading zeroes and multiline text survive.
 const ReportAssessment = (() => {
@@ -14034,6 +14135,38 @@ function fullDocumentTenant(w, props, goals) {
       w.more(w.main, strong.length, 'more parties');
     }
   }
+  const agents = data.redacted ? [] : ReportAgents.list(model);
+  if (agents.length) {
+    const known = agents.filter(ReportAgents.read),
+      alone = known.filter(row => !ReportAgents.people(row).length);
+    goal('See which AI agents have access', w.chapter('AI agents', 'Agents with their own identity in Entra ID. They can hold access like an app, so each one needs a person who is responsible.'));
+    w.facts(w.main, [['Agents', agents.length.toLocaleString()], ['With high access', agents.filter(ReportAgents.strong).length.toLocaleString()], ['Without a responsible person', known.length ? alone.length.toLocaleString() : 'Not collected'], ['Created in the 30 days before the assessment', agents.filter(row => ReportAgents.recent(model, row, 30)).length.toLocaleString()]]);
+    w.part('Blueprints');
+    w.text('A blueprint is the template that an agent is made from. Turning it off stops all its agents.');
+    listed(w.main, ['Blueprint', 'Published by', 'Agents', 'Without a responsible person'], ReportAgents.blueprints(agents).map(({
+      name,
+      origin,
+      rows
+    }) => [name, origin || null, rows.length.toLocaleString(), rows.some(ReportAgents.read) ? rows.filter(row => alone.includes(row)).length.toLocaleString() : 'Not collected']), {
+      widths: ['46%', '20%']
+    });
+    const strong = agents.filter(ReportAgents.strong);
+    if (strong.length) {
+      w.part('Agents with high access');
+      listed(w.main, ['Agent', 'Highest access', 'Responsible', 'Last sign-in'], strong.map(row => {
+        const {
+            high,
+            label,
+            why
+          } = ReportPermissions.app(row),
+          passed = ReportAgents.inherited(row).filter(p => p.effect);
+        return [row.DisplayName, [high && label + ': ' + why + '.', passed.length && 'Its blueprint can ' + ReportPermissions.say(passed[0]) + ', which an agent can inherit.'].filter(Boolean).join('\n'), ReportAgents.responsible(row), inventorySignIn.value(row)];
+      }), {
+        widths: ['24%', '42%', '20%'],
+        className: 'long'
+      });
+    }
+  }
   const value = ReportValue.read(model),
     {
       seats,
@@ -14259,6 +14392,7 @@ const guidePages = {
   sharepoint: ['Investigate broad access and prepare site owner tasks.', 'SharePoint review data'],
   inventory: ['Browse users, groups, devices, mailboxes and apps, and review accounts.', 'the Inventory section'],
   'outside-access': ['See who outside your organization has a way in, and whether it is still used.'],
+  'ai-agents': ['See which AI agents have an identity in your tenant, what they can reach and who is responsible.'],
   'value-opportunity': ['See which features in your licenses are in use, which seats to review and when subscriptions end.', 'the Value Opportunity section, included in -Comprehensive'],
   'secure-score': ['See what Microsoft measures on your devices and in on-premises Active Directory, and where its answer differs from a finding.', 'Secure Score items from Defender for Endpoint or Defender for Identity'],
   compliance: ['Review gaps against CIS, NIST, SOC 2 and other standards, and compare Intune policies with device baselines.', 'framework mappings'],
@@ -14319,7 +14453,7 @@ function ReportGuide({
   } = sections;
   const listed = Object.entries(pageLabels).filter(([id]) => guidePages[id]);
   const missing = listed.filter(([id]) => !pages[id]);
-  // Outside access is a tab on Inventory, but the menu lists it by name.
+  // Outside access and AI agents are tabs on Inventory, but the menu lists them by name.
   const present = listed.filter(([id]) => pages[id]).flatMap(([view, label]) => [{
     view,
     label
@@ -14610,6 +14744,8 @@ const ReportInventory = (() => {
     if (type === 'number') return (a, b) => (num(a) ?? -Infinity) - (num(b) ?? -Infinity);
     return (a, b) => collator.compare(ReportAssessment.text(a), ReportAssessment.text(b));
   }
+  // A label inside a sentence. Names such as SharePoint and AI keep their capitals.
+  const lower = label => label.replace(/^[A-Z][a-z]+\b/, word => word.toLowerCase());
   const value = (column, row) => column.value ? column.value(row) : row[column.key];
   const shown = (column, row) => {
     const v = value(column, row);
@@ -14629,6 +14765,7 @@ const ReportInventory = (() => {
     systemAccounts,
     count,
     compare,
+    lower,
     value,
     shown,
     collator
@@ -14659,9 +14796,19 @@ const outsideItem = r => {
   }
 };
 
+// An app with no recorded sign-in differs from one whose sign-ins were not read.
+const inventorySignIn = {
+  key: 'LastSignInDateTime',
+  label: 'Last sign-in',
+  type: 'date',
+  sortValue: r => r.LastSignInDateTime,
+  value: r => r.LastSignInDateTime ? ReportInventory.date(r.LastSignInDateTime) : /^available$/i.test(r.SignInDataStatus) ? 'None recorded' : 'Not collected'
+};
+
 // Each dataset names its source file, the section that collects it and its
 // quick filters. Columns missing from a source are dropped at render. A dataset
-// with rows that are not records names the ones to keep.
+// with rows that are not records names the ones to keep. One that lists a part of a
+// file can ask to stay away while the run has no such rows.
 const inventoryDatasets = [{
   id: 'users',
   label: 'Users',
@@ -14780,13 +14927,7 @@ const inventoryDatasets = [{
     render: r => /*#__PURE__*/React.createElement(PermissionText, {
       text: r.ApplicationPermissions
     })
-  }, ['DirectoryRoles', 'Directory roles'], ['DelegatedPermissions', 'Delegated permissions', 'text', 'hidden'], ['UserConsents', 'User consents', 'number', 'hidden'], ['UserConsentPermissions', 'Permissions users allowed', 'text', 'hidden'], ['CreatedDateTime', 'Added', 'date'], ['FirstGrantDateTime', 'First permission', 'date'], {
-    key: 'LastSignInDateTime',
-    label: 'Last sign-in',
-    type: 'date',
-    sortValue: r => r.LastSignInDateTime,
-    value: r => r.LastSignInDateTime ? ReportInventory.date(r.LastSignInDateTime) : /^available$/i.test(r.SignInDataStatus) ? 'None recorded' : 'Not collected'
-  }, ['Enabled', 'Enabled'], ['AppId', 'Application ID', 'text', 'hidden'], ['PublisherTenantId', 'Publisher tenant ID', 'text', 'hidden']],
+  }, ['DirectoryRoles', 'Directory roles'], ['DelegatedPermissions', 'Delegated permissions', 'text', 'hidden'], ['UserConsents', 'User consents', 'number', 'hidden'], ['UserConsentPermissions', 'Permissions users allowed', 'text', 'hidden'], ['CreatedDateTime', 'Added', 'date'], ['FirstGrantDateTime', 'First permission', 'date'], inventorySignIn, ['Enabled', 'Enabled'], ['AppId', 'Application ID', 'text', 'hidden'], ['PublisherTenantId', 'Publisher tenant ID', 'text', 'hidden']],
   facets: ['Origin', 'PermissionTier', 'Enabled'],
   detail: r => /*#__PURE__*/React.createElement(AppAccess, {
     row: r,
@@ -14798,6 +14939,41 @@ const inventoryDatasets = [{
     const strong = r => ReportPermissions.app(r).high;
     return [['outside', 'From outside publishers', outside], ['strong', 'Outside, with high access', r => outside(r) && strong(r), 'high'], ['unverified', 'Outside, not verified', r => outside(r) && !r.VerifiedPublisher], ['unused', 'High access, no sign-in in 90 days', r => !/^microsoft$/i.test(r.Origin) && strong(r) && /^available$/i.test(r.SignInDataStatus) && (!r.LastSignInDateTime || inventoryDays(model, 90)(r.LastSignInDateTime))]];
   }
+}, {
+  id: 'ai-agents',
+  label: 'AI agents',
+  file: '06b-Enterprise-Apps.csv',
+  section: 'Identity',
+  keep: r => ReportAgents.is(r),
+  onlyWithRows: true,
+  columns: [['DisplayName', 'Agent'], {
+    key: 'PermissionTier',
+    label: 'Highest access',
+    value: r => ReportPermissions.app(r).label,
+    render: r => /*#__PURE__*/React.createElement(AgentHighest, {
+      row: r
+    })
+  }, {
+    key: '$responsible',
+    label: 'Responsible',
+    value: r => ReportAgents.responsible(r)
+  }, {
+    key: 'AgentBlueprint',
+    label: 'Blueprint',
+    value: r => r.AgentBlueprint || 'Not recorded'
+  }, ['AgentBlueprintOrigin', 'Blueprint published by', 'text', 'hidden'], ['AgentCreatedBy', 'Created by', 'text', 'hidden'], ['DirectoryRoles', 'Directory roles', 'text', 'hidden'], ['ApplicationPermissions', 'App permissions', 'text', 'hidden'], ['DelegatedPermissions', 'Delegated permissions', 'text', 'hidden'], ['AgentBlueprintAccess', 'Blueprint permissions', 'text', 'hidden'], ['CreatedDateTime', 'Created', 'date'], inventorySignIn, {
+    key: '$state',
+    label: 'Status',
+    value: r => ReportAgents.state(r)
+  }, ['AgentSponsors', 'Sponsors', 'text', 'hidden'], ['AgentOwners', 'Owners', 'text', 'hidden'], ['AppId', 'Application ID', 'text', 'hidden'], ['ObjectId', 'Object ID', 'text', 'hidden']],
+  facets: ['AgentBlueprint', 'PermissionTier', '$state'],
+  detail: r => /*#__PURE__*/React.createElement(AgentRecord, {
+    row: r
+  }),
+  told: ['PermissionTier', 'ApplicationPermissions', 'DelegatedPermissions', 'DirectoryRoles', 'AgentBlueprintAccess'],
+  signals: (model, all) => ReportAgents.signals(model, all),
+  notice: props => /*#__PURE__*/React.createElement(AgentsNotice, props),
+  about: () => /*#__PURE__*/React.createElement(AgentsAbout, null)
 }, {
   id: 'roles',
   label: 'Admin roles',
@@ -15022,7 +15198,7 @@ function InventoryTable({
   }, /*#__PURE__*/React.createElement("input", {
     type: "search",
     value: query,
-    placeholder: 'Search ' + title.toLowerCase(),
+    placeholder: 'Search ' + ReportInventory.lower(title),
     "aria-label": 'Search ' + title,
     onChange: e => reset(setQuery)(e.target.value)
   }), facets.map(f => /*#__PURE__*/React.createElement("label", {
@@ -15186,7 +15362,7 @@ function InventorySource({
   }, /*#__PURE__*/React.createElement("h2", null, set.label, " unavailable"), /*#__PURE__*/React.createElement("p", null, "The run lists ", src.fileName, ", but the file was ", src.state.toLowerCase(), " when this report was generated. Check the collection status."));
   if (src.state === 'Empty') return /*#__PURE__*/React.createElement("div", {
     className: "card"
-  }, /*#__PURE__*/React.createElement("h2", null, "No ", set.label.toLowerCase(), " recorded"), /*#__PURE__*/React.createElement("p", null, src.fileName, " has no records."));
+  }, /*#__PURE__*/React.createElement("h2", null, "No ", ReportInventory.lower(set.label), " recorded"), /*#__PURE__*/React.createElement("p", null, src.fileName, " has no records."));
   return /*#__PURE__*/React.createElement("div", {
     className: "card"
   }, /*#__PURE__*/React.createElement("h2", null, set.label, " · original records are not embedded in this copy"), error && /*#__PURE__*/React.createElement("p", {
@@ -15224,7 +15400,7 @@ function InventoryFocus({
     onClick: () => navigate('inventory', {
       tab: set.id
     })
-  }, "Show all ", set.label.toLowerCase())), children({
+  }, "Show all ", ReportInventory.lower(set.label))), children({
     rows: wanted,
     initial: {
       open: wanted.length === 1 ? wanted[0].$ordinal : null
@@ -15277,7 +15453,8 @@ function InventoryDataset({
     }
   }, "Detach file")), !route.focus && set.notice && /*#__PURE__*/React.createElement(set.notice, {
     model,
-    navigate
+    navigate,
+    rows
   }), route.focus ? /*#__PURE__*/React.createElement(InventoryFocus, {
     focus: route.focus,
     rows,
@@ -16205,7 +16382,8 @@ const oldSections = {
   'identity-ad': 'assessment',
   'identity-email': 'assessment',
   decisions: 'assessment',
-  'outside-access': 'inventory'
+  'outside-access': 'inventory',
+  'ai-agents': 'inventory'
 };
 function findingHash(model, row, tab) {
   if (['finding', 'evidence'].includes(tab) && /^[A-Z0-9.-]+$/.test(row.checkId) && model.byCheck(row.checkId).length === 1) {
@@ -16231,7 +16409,7 @@ function reportSections(model) {
   })).filter(({
     set,
     src
-  }) => src && (!set.joined || ReportOutside.build(model).length));
+  }) => src && (!set.joined || ReportOutside.build(model).length) && (!set.onlyWithRows || ReportInventory.count(model, src, set.keep)));
   const spo = SharePointReview.sources(model).filter(({
     src,
     error
@@ -16287,6 +16465,11 @@ const tenantPages = [{
   label: 'Outside access',
   text: 'Guests, partners and apps from outside'
 }, {
+  view: 'inventory',
+  tab: 'ai-agents',
+  label: 'AI agents',
+  text: 'What they can reach and who is responsible'
+}, {
   view: 'value-opportunity',
   text: 'Licensed features that are not in use'
 }, {
@@ -16338,7 +16521,7 @@ function parseReportHash(model) {
   };
   if (requested !== view) route.redirect = true;else if (legacy) route.anchor = name;
   if (name.startsWith('roadmap-')) route.lane = name === 'roadmap-next' ? 'soon' : name.slice(8);
-  if (['permissions', 'decisions', 'outside-access'].includes(name)) route.tab = name;
+  if (['permissions', 'decisions', 'outside-access', 'ai-agents'].includes(name)) route.tab = name;
   if (name.startsWith('identity-') || name === 'appendix') route.tab = 'tenant';
   const direct = ['check', 'evidence', 'instance'].includes(name);
   if (!direct && !params.has('check') && !name.startsWith('finding-row-')) return route;

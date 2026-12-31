@@ -158,6 +158,17 @@ The **Reach** column tags what makes an account matter: its admin role, **Passwo
 
 **Inventory → Enterprise apps** shows the highest access of each app in words, with the permission behind it. Colors go from red (could take over the tenant or lock everyone out) to orange (can change everyone's mail, chats or files, or send mail as anyone) and yellow (can read them), and each color has a label. Select an app to see every permission by level and what each dangerous one allows. The levels follow `controls/tier0-permissions.json`. Exchange can limit an app to some mailboxes. The report does not read that limit, so it shows the permission as granted. The findings about app permissions use the same colors and words.
 
+### See which AI agents have access
+
+Agents made with Copilot Studio, Azure AI Foundry and other tools can have their own identity in Entra ID. **Tenant → AI agents** lists them when the tenant has any. Each row shows what the agent can reach, who is responsible, the blueprint it is made from, when it was created, its last recorded sign-in and whether it is turned on. The tiles count the agents that need a look:
+
+- **No person responsible**: no sponsor, and no owner who is a person. Microsoft requires at least one sponsor for each agent. An app that owns an agent does not count.
+- **High access**: the agent holds an admin role or a strong app permission, or its blueprint holds one. An agent can inherit what its blueprint holds, and the report does not read whether it does.
+- **Blueprint from outside**: another organization publishes the template of the agent.
+- **Created in the last 30 days** and **Last sign-in over 90 days ago**. An agent without a recorded sign-in is not counted as unused, because a missing record is not proof.
+
+The list needs no permission beyond the ones that the app inventory already has. The columns are in `06b-Enterprise-Apps.csv` and start with `Agent`. What a Copilot Studio agent says or does is not in this report.
+
 ### See who outside has access
 
 **Inventory → Outside access** answers who outside the organization has a way in, and whether a former provider is really gone. It has one row per outside party, grouped by mail domain or by the publisher's tenant, and joins every way in that the run found:
