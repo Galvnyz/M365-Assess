@@ -173,3 +173,13 @@ test('The full PDF report has a chapter about AI agents', async t => {
   assert.ok(tables.some(rows => JSON.stringify(rows) === JSON.stringify([['Studio','Microsoft','2','1']])));
   assert.ok(tables.some(rows => rows.length === 1 && rows[0][0] === 'Mail agent' && /can send mail as anyone \(Mail\.Send\)/.test(rows[0][1]) && rows[0][2] === 'No one'));
 });
+
+test('The full PDF report leaves out the evidence heading when every recorded list is empty', async t => {
+  const data = fixture();
+  Object.assign(data.findings[0],{evidence:{raw:JSON.stringify({Roles:[], Accounts:{Synced:[], Named:''}})}});
+  Object.assign(data.findings[1],{evidence:{raw:JSON.stringify({Roles:[], Checked:0})}});
+  const {article} = await print(t,data);
+  const heads = row => [...article(row.setting).querySelectorAll('h5')].map(el => el.textContent);
+  assert.equal(heads(data.findings[0]).includes('Evidence'),false);
+  assert.equal(heads(data.findings[1]).includes('Evidence'),true,'a zero is a result');
+});

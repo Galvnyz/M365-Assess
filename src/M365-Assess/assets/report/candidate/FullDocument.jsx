@@ -10,11 +10,12 @@ function fullDocumentStyle(model) {
     '@page :first{' + ['top-left','top-right','bottom-left','bottom-right'].map(box => '@' + box + '{content:none}').join('') + '}',
     'body,table{font:9.5pt/1.5 "Segoe UI",system-ui,sans-serif;overflow-wrap:anywhere;color:#162638} body{margin:0} a{color:' + accent + '} small,.muted{color:#394b61;font-size:8.5pt}',
     'section,nav{break-before:page} h1,h2,h3,h4,h5{color:#142e46;break-after:avoid;margin:0} h2{font-size:20pt;line-height:1.2;padding-bottom:.35rem;margin-bottom:.8rem;border-bottom:3px solid ' + accent + '}',
-    'h3{font-size:14pt;margin:1.6rem 0 .4rem} h2+h3{margin-top:.6rem} section>h3:first-child{margin-top:0} h4{font-size:11.5pt;line-height:1.3} section>h4{margin-top:1.1rem} section>h4+p{break-after:avoid} h5{font-size:9.5pt;margin:.7rem 0 .1rem} p{margin:.3rem 0;white-space:pre-wrap;orphans:3;widows:3}',
+    // Letters that reach above the top of a page make the browser write the heading twice in the bookmarks.
+    'h2,h4{padding-top:.12em} h3{font-size:14pt;margin:1.6rem 0 .4rem} h2+h3{margin-top:.6rem} section>h3:first-child{margin-top:0} h4{font-size:11.5pt;line-height:1.3} section>h4{margin-top:1.1rem} section>h4+p{break-after:avoid} h5{font-size:9.5pt;margin:.7rem 0 .1rem} p{margin:.3rem 0;white-space:pre-wrap;orphans:3;widows:3}',
     'ul,ol{margin:.3rem 0;padding-left:1.3rem} li{margin:.15rem 0} pre{font:8.5pt/1.45 Consolas,"Liberation Mono",monospace;white-space:pre-wrap;background:#f1f4f6;padding:.45rem .6rem;margin:.2rem 0}',
     'table{border-collapse:collapse;width:100%;table-layout:fixed;margin:.5rem 0} thead{display:table-header-group} th,td{box-sizing:border-box;border:1px solid #bac8d1;text-align:left;vertical-align:top;padding:.28rem .45rem;white-space:pre-wrap} th{background:#eef3f5;font-size:8.5pt;overflow-wrap:normal} th.see{width:9%} td.see{overflow-wrap:normal}',
     'td p,td ul{margin-block:0} tr{break-inside:avoid} .long tr{break-inside:auto} .evidence{font-size:8.5pt}',
-    'article{border-top:1px solid #aab3be;margin:1.1rem 0 0;padding-top:.7rem} .meta{color:#394b61;break-after:avoid} .steps{border-left:3px solid ' + accent + ';padding-left:.7rem} .controls{font-size:8pt;color:#394b61}',
+    'article{border-top:1px solid #aab3be;margin:1.1rem 0 0;padding-top:calc(.7rem - 1.4pt)} .meta{color:#394b61;break-after:avoid} .steps{border-left:3px solid ' + accent + ';padding-left:.7rem} .controls{font-size:8pt;color:#394b61}',
     '.fail,.critical{color:#a12d22} .warning,.high{color:#80480a} .review{color:#5d35a0} .pass{color:#1b6440} .meta b,td b{font-weight:700}',
     '.note{background:' + soft + ';padding:.55rem .8rem;margin:.7rem 0;break-inside:avoid} .note p:first-child{margin-top:0} .note p:last-child{margin-bottom:0}',
     '.facts{display:grid;grid-template-columns:repeat(4,1fr);gap:.8rem;background:' + soft + ';padding:.8rem;margin:.8rem 0;break-inside:avoid} .facts strong{display:block;font-size:19pt;line-height:1.25;color:' + accent + '} .facts small{display:block}',
@@ -196,7 +197,9 @@ function fullDocumentCheck(w, model, row) {
     // Some evidence repeats, item by item, what was found.
     const told = v => Array.isArray(v) && v.length > 0 && v.every(item => typeof item === 'string' && String(observed).includes(item));
     const rest = raw && typeof raw === 'object' && !Array.isArray(raw) ? Object.fromEntries(Object.entries(raw).filter(([,v]) => !told(v))) : told(raw) ? null : raw;
-    if (rest != null && !(typeof rest === 'object' && !Object.keys(rest).length)) {
+    // Lists that are all empty would leave a heading with nothing under it.
+    const filled = v => v != null && v !== '' && (typeof v !== 'object' || Object.values(v).some(filled));
+    if (filled(rest)) {
       el(a,'h5','Evidence');
       w.evidence(el(a,'div',null,'evidence'),rest);
     }
