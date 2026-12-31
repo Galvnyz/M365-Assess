@@ -54,6 +54,17 @@ test('pages about the tenant share one menu, which marks the open page and close
   await wait(() => list.hidden);
 });
 
+// The menu names the AI agents only in a tenant that has some (#1484).
+test('AI agents get a menu entry of their own', async t => {
+  const data = withInventory();
+  data.reportExtras.sources.push({...users, sourceId:'s2', fileName:'06b-Enterprise-Apps.csv', section:'Identity', rowCount:1,
+    headers:['DisplayName','AppId','Origin'], rows:[['Helper','a1','Agent identity']]});
+  const {doc,get,wait} = await candidate(t, data, '#ai-agents');
+  await wait(() => get('.inv [aria-pressed=true]')?.textContent.startsWith('AI agents'));
+  assert.deepEqual([...get('.nav-menu ul').querySelectorAll('strong')].map(el => el.textContent), ['Conditional Access','Inventory','Outside access','AI agents']);
+  assert.equal(doc.querySelectorAll('.inv-table tbody tr').length, 1);
+});
+
 test('the guide lists every menu entry with its place and opens Outside access', async t => {
   const {doc,get,wait} = await candidate(t, withInventory(), '#guide');
   const rows = [...doc.querySelectorAll('#guide-pages ~ dl dt')];

@@ -830,5 +830,127 @@
       "rationale": "Medium alerts are often the first steps of an attack. Left open, they also hide the ones that matter among the ones that do not.",
       "scfWeighting": 6
     }
+  },
+  {
+    "checkId": "EXO-SMTPAUTH-001",
+    "name": "Ensure no mailbox may send mail through SMTP AUTH unless a device or app needs it",
+    "category": "SMTPAUTH",
+    "collector": "ExchangeOnline",
+    "hasAutomatedCheck": true,
+    "licensing": {
+      "minimum": "E3"
+    },
+    "frameworks": {
+      "nist-800-53": {
+        "controlId": "CM-7;IA-2"
+      },
+      "iso-27001": {
+        "controlId": "8.5;8.9"
+      },
+      "nist-csf": {
+        "controlId": "PR.AA-03;PR.PS-01"
+      },
+      "soc2": {
+        "controlId": "CC6.1"
+      }
+    },
+    "impactRating": {
+      "severity": "Medium",
+      "rationale": "SMTP AUTH accepts a password without a second factor, so a guessed or stolen password is enough to send mail as the mailbox. One mailbox with its own setting keeps that open even when the organization has it off.",
+      "scfWeighting": 6
+    }
+  },
+  {
+    "checkId": "EXO-EWS-001",
+    "name": "Ensure Exchange Web Services is off or limited to named apps",
+    "category": "EWS",
+    "collector": "ExchangeOnline",
+    "hasAutomatedCheck": true,
+    "licensing": {
+      "minimum": "E3"
+    },
+    "frameworks": {
+      "nist-800-53": {
+        "controlId": "CM-7;SA-22"
+      },
+      "iso-27001": {
+        "controlId": "8.9"
+      },
+      "nist-csf": {
+        "controlId": "PR.PS-01;PR.PS-02"
+      },
+      "soc2": {
+        "controlId": "CC6.1"
+      }
+    },
+    "impactRating": {
+      "severity": "Medium",
+      "rationale": "Exchange Web Services is an old way for apps to read whole mailboxes, and Microsoft is switching it off. An app that still depends on it stops, and until then every app with permission can use it.",
+      "scfWeighting": 5
+    }
+  },
+  {
+    "checkId": "CA-INSIDERRISK-001",
+    "name": "Ensure users with elevated insider risk are blocked",
+    "category": "INSIDERRISK",
+    "collector": "CAEvaluator",
+    "hasAutomatedCheck": true,
+    "licensing": {
+      "minimum": "E5"
+    },
+    "frameworks": {
+      "nist-800-53": {
+        "controlId": "AC-2(13);PM-12"
+      },
+      "iso-27001": {
+        "controlId": "5.15;8.12"
+      },
+      "nist-csf": {
+        "controlId": "DE.CM-03;PR.AA-05"
+      },
+      "soc2": {
+        "controlId": "CC6.1;CC7.2"
+      }
+    },
+    "impactRating": {
+      "severity": "Medium",
+      "rationale": "Purview can see that someone copies or deletes unusual amounts of data, for example before leaving. Without a policy that acts on it, that person keeps full access until somebody reads the alert.",
+      "scfWeighting": 6
+    }
+  },
+  {
+    "checkId": "CA-AGENTRISK-001",
+    "name": "Ensure AI agents with high risk are blocked",
+    "category": "AGENTRISK",
+    "collector": "CAEvaluator",
+    "hasAutomatedCheck": true,
+    "licensing": {
+      "minimum": "E5"
+    },
+    "frameworks": {
+      "nist-800-53": {
+        "controlId": "AC-3;AC-6;CM-7(4)"
+      },
+      "iso-27001": {
+        "controlId": "5.15;8.3"
+      },
+      "nist-csf": {
+        "controlId": "PR.AA-05;DE.CM-03"
+      },
+      "soc2": {
+        "controlId": "CC6.1;CC6.3"
+      },
+      "cisa-scuba": {
+        "controlId": "MS.AAD.9.1v1"
+      },
+      "mitre-attack": {
+        "controlId": "T1078;T1078.004"
+      }
+    },
+    "impactRating": {
+      "severity": "Medium",
+      "rationale": "An AI agent acts by itself and has its own access to data and apps. When its behavior shows signs of misuse, a block stops it without waiting for a person.",
+      "scfWeighting": 6
+    }
   }
 ]

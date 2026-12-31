@@ -92,6 +92,8 @@ tests in a terminal supporting authentication windows.
 | PSScriptAnalyzer | Development/CI only | Not needed at runtime |
 | Pester | Testing only | v5.0+ required |
 
+When a run offers to install a missing module, it installs ExchangeOnlineManagement 3.10.1 and ImportExcel 7.8.10, which the tests use. For the others it takes the newest release with the same major version as the tested one: Microsoft Graph 2, MicrosoftPowerBIMgmt 1 and MicrosoftTeams 7. An unattended run never installs modules.
+
 ## Installation
 
 ```powershell

@@ -17,6 +17,17 @@ const ReportInventory = (() => {
     const n = Number(value);
     return value === '' || value == null || !Number.isFinite(n) ? null : n;
   };
+  // Microsoft records which sign-ins succeeded since 1 December 2023. An older account with only
+  // failed attempts since then has not been used for at least that long, so it counts as used
+  // before that day (#1486). A file without attempts comes from an older version.
+  const recordedSince = Date.UTC(2023, 11, 1);
+  function used(row) {
+    const last = time(row.LastActivityDateTime), attempt = time(row.LastAttemptDateTime), created = time(row.CreatedDateTime);
+    if (last != null) return {at:last, text:date(row.LastActivityDateTime)};
+    if (attempt != null && (created == null || created < recordedSince)) return {at:recordedSince - 1, before:true, text:'Before December 2023'};
+    const old = 'LastAttemptDateTime' in row ? null : time(row.LastSignInDateTime);
+    return {at:old, text:old == null ? '' : date(row.LastSignInDateTime)};
+  }
   function asOf(model) {
     return time(model.data.assessedAt) ?? Date.now();
   }
@@ -56,13 +67,15 @@ const ReportInventory = (() => {
     if (type === 'number') return (a, b) => (num(a) ?? -Infinity) - (num(b) ?? -Infinity);
     return (a, b) => collator.compare(ReportAssessment.text(a), ReportAssessment.text(b));
   }
+  // A label inside a sentence. Names such as SharePoint and AI keep their capitals.
+  const lower = label => label.replace(/^[A-Z][a-z]+\b/, word => word.toLowerCase());
   const value = (column, row) => column.value ? column.value(row) : row[column.key];
   const shown = (column, row) => {
     const v = value(column, row);
     if (Array.isArray(v)) return v.join(', ');
     return column.type === 'date' ? date(v) : ReportAssessment.text(v);
   };
-  return {day, time, date, yes, num, asOf, source, records, systemAccounts, count, compare, value, shown, collator};
+  return {day, time, date, used, yes, num, asOf, source, records, systemAccounts, count, compare, lower, value, shown, collator};
 })();
 
 const inventoryDays = (model, days) => row => {
@@ -86,9 +99,14 @@ const outsideAmount = r => {
 };
 const outsideItem = r => { try { return decodeURI(r.Item); } catch { return r.Item; } };
 
+// An app with no recorded sign-in differs from one whose sign-ins were not read.
+const inventorySignIn = {key:'LastSignInDateTime', label:'Last sign-in', type:'date', sortValue: r => r.LastSignInDateTime,
+  value: r => r.LastSignInDateTime ? ReportInventory.date(r.LastSignInDateTime) : /^available$/i.test(r.SignInDataStatus) ? 'None recorded' : 'Not collected'};
+
 // Each dataset names its source file, the section that collects it and its
 // quick filters. Columns missing from a source are dropped at render. A dataset
-// with rows that are not records names the ones to keep.
+// with rows that are not records names the ones to keep. One that lists a part of a
+// file can ask to stay away while the run has no such rows.
 const inventoryDatasets = [
   {id:'users', label:'Users', file:'27-User-Inventory.csv', section:'Inventory'},
   // Outside access joins many files, so it is offered when any of them can name an outside party.
@@ -135,9 +153,10 @@ const inventoryDatasets = [
     ]},
   {id:'mailbox-access', label:'Mailbox access', file:'11c-Mailbox-Permissions.csv', section:'Inventory',
     columns:[['Mailbox','Mailbox'],['MailboxAddress','Address'],
+      {key:'MailboxType', label:'Mailbox type', value: r => ReportAssessment.text(r.MailboxType).replace(/Mailbox$/, '')},
       {key:'PermissionType', label:'Access', value: r => ({FullAccess:'Open the mailbox', SendAs:'Send as', SendOnBehalf:'Send on behalf'})[r.PermissionType] || r.PermissionType},
       {key:'GrantedTo', label:'Given to', value: r => /^S-1-5-21-/i.test(r.GrantedTo) ? 'Deleted account (' + r.GrantedTo + ')' : r.GrantedTo}],
-    facets:['PermissionType'],
+    facets:['PermissionType','MailboxType'],
     signals: () => [
       ['open','Open the mailbox', r => /^fullaccess$/i.test(r.PermissionType)],
       ['sendas','Send as the owner', r => /^sendas$/i.test(r.PermissionType)],
@@ -176,9 +195,8 @@ const inventoryDatasets = [
       {key:'$permissions', label:'App permissions', type:'number', value: r => String((r.ApplicationPermissions || '').split(';').filter(p => p.trim()).length)},
       {key:'ApplicationPermissions', label:'Permission names', hidden:true, render: r => <PermissionText text={r.ApplicationPermissions}/>},
       ['DirectoryRoles','Directory roles'],['DelegatedPermissions','Delegated permissions','text','hidden'],
-      ['UserConsents','User consents','number','hidden'],['CreatedDateTime','Added','date'],['FirstGrantDateTime','First permission','date'],
-      {key:'LastSignInDateTime', label:'Last sign-in', type:'date', sortValue: r => r.LastSignInDateTime,
-        value: r => r.LastSignInDateTime ? ReportInventory.date(r.LastSignInDateTime) : /^available$/i.test(r.SignInDataStatus) ? 'None recorded' : 'Not collected'},
+      ['UserConsents','User consents','number','hidden'],['UserConsentPermissions','Permissions users allowed','text','hidden'],['CreatedDateTime','Added','date'],['FirstGrantDateTime','First permission','date'],
+      inventorySignIn,
       ['Enabled','Enabled'],['AppId','Application ID','text','hidden'],['PublisherTenantId','Publisher tenant ID','text','hidden']],
     facets:['Origin','PermissionTier','Enabled'],
     detail: r => <AppAccess row={r} heading="What this app can do"/>, told:['PermissionTier','ApplicationPermissions','DelegatedPermissions','DirectoryRoles'],
@@ -193,6 +211,20 @@ const inventoryDatasets = [
           (!r.LastSignInDateTime || inventoryDays(model, 90)(r.LastSignInDateTime))],
       ];
     }},
+  {id:'ai-agents', label:'AI agents', file:'06b-Enterprise-Apps.csv', section:'Identity', keep: r => ReportAgents.is(r), onlyWithRows:true,
+    columns:[['DisplayName','Agent'],
+      {key:'PermissionTier', label:'Highest access', value: r => ReportPermissions.app(r).label, render: r => <AgentHighest row={r}/>},
+      {key:'$responsible', label:'Responsible', value: r => ReportAgents.responsible(r)},
+      {key:'AgentBlueprint', label:'Blueprint', value: r => r.AgentBlueprint || 'Not recorded'},
+      ['AgentBlueprintOrigin','Blueprint published by','text','hidden'],['AgentCreatedBy','Created by','text','hidden'],
+      ['DirectoryRoles','Directory roles','text','hidden'],['ApplicationPermissions','App permissions','text','hidden'],['DelegatedPermissions','Delegated permissions','text','hidden'],
+      ['AgentBlueprintAccess','Blueprint permissions','text','hidden'],['CreatedDateTime','Created','date'],inventorySignIn,
+      {key:'$state', label:'Status', value: r => ReportAgents.state(r)},
+      ['AgentSponsors','Sponsors','text','hidden'],['AgentOwners','Owners','text','hidden'],['AppId','Application ID','text','hidden'],['ObjectId','Object ID','text','hidden']],
+    facets:['AgentBlueprint','PermissionTier','$state'],
+    detail: r => <AgentRecord row={r}/>, told:['PermissionTier','ApplicationPermissions','DelegatedPermissions','DirectoryRoles','AgentBlueprintAccess'],
+    signals: (model, all) => ReportAgents.signals(model, all),
+    notice: props => <AgentsNotice {...props}/>, about: () => <AgentsAbout/>},
   {id:'roles', label:'Admin roles', file:'04-Admin-Roles.csv', section:'Identity',
     columns:[['RoleName','Role'],['MemberDisplayName','Member'],['MemberUPN','Account'],['MemberType','Member type'],['AssignmentType','Assignment'],['Scope','Scope'],
       ['OnPremisesSyncEnabled','Synced'],['HomeTenantId','Partner tenant ID']],
@@ -313,7 +345,7 @@ function InventoryTable({id, title, preferences, setPreferences, rows, columns, 
       {counts.map(({id, ...tile}) => <InventoryTile key={id} {...tile} active={picked.includes(id)} onClick={() => toggle(id)}/>)}
     </div>}
     <div className="flex assess-tools inv-tools">
-      <input type="search" value={query} placeholder={'Search ' + title.toLowerCase()} aria-label={'Search ' + title}
+      <input type="search" value={query} placeholder={'Search ' + ReportInventory.lower(title)} aria-label={'Search ' + title}
         onChange={e => reset(setQuery)(e.target.value)}/>
       {facets.map(f => <label key={f.key}><span className="sr">{f.label}</span>
         <select aria-label={f.label} value={filters[f.key] || ''} onChange={e => reset(setFilters)({...filters, [f.key]:e.target.value})}>
@@ -390,7 +422,7 @@ function InventorySource({model, set, src, local, error, refresh}) {
       {set.section === 'Inventory' ? ' (opt-in, not part of the default sections)' : ''} and generate a Full report to browse it here.</p></div>;
   if (['Missing','Unreadable'].includes(src.state)) return <div className="card"><h2>{set.label} unavailable</h2>
     <p>The run lists {src.fileName}, but the file was {src.state.toLowerCase()} when this report was generated. Check the collection status.</p></div>;
-  if (src.state === 'Empty') return <div className="card"><h2>No {set.label.toLowerCase()} recorded</h2><p>{src.fileName} has no records.</p></div>;
+  if (src.state === 'Empty') return <div className="card"><h2>No {ReportInventory.lower(set.label)} recorded</h2><p>{src.fileName} has no records.</p></div>;
   return <div className="card">
     <h2>{set.label} · original records are not embedded in this copy</h2>
     {error && <p className="shell-warning">{error}</p>}
@@ -414,7 +446,7 @@ function InventoryFocus({focus, rows, set, navigate, children}) {
     <div className="card inv-focus">
       <div><div className="eyebrow">{focus.from || 'From the Briefing'}</div><h2>{focus.title}</h2>
         <p>Showing {wanted.length.toLocaleString()} of {rows.length.toLocaleString()} records in {set.label}.</p></div>
-      <button className="btn" onClick={() => navigate('inventory', {tab:set.id})}>Show all {set.label.toLowerCase()}</button>
+      <button className="btn" onClick={() => navigate('inventory', {tab:set.id})}>Show all {ReportInventory.lower(set.label)}</button>
     </div>
     {children({rows:wanted, initial:{open:wanted.length === 1 ? wanted[0].$ordinal : null}})}
   </>;
@@ -440,7 +472,7 @@ function InventoryDataset({model, route, navigate, set, preferences, setPreferen
     {local && <p className="muted">Verified local file. Reloading discards its contents. <button className="shell-link" onClick={() => {
       ReportAssessment.attached(model).delete(src.sourceId); refresh();
     }}>Detach file</button></p>}
-    {!route.focus && set.notice && <set.notice {...{model, navigate}}/>}
+    {!route.focus && set.notice && <set.notice {...{model, navigate, rows}}/>}
     {route.focus ? <InventoryFocus {...{focus:route.focus, rows, set, navigate}}>
       {focused => <InventoryTable id={set.id} title={set.label} {...{preferences, setPreferences, columns, facets, navigate, src, detail:set.detail, told:set.told}} {...focused}/>}
     </InventoryFocus> : <InventoryTable key={set.id} id={set.id} title={set.label} {...{preferences, setPreferences, rows, columns, facets, signals, navigate, src, detail:set.detail, told:set.told}}/>}

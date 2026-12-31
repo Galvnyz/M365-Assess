@@ -402,6 +402,7 @@ catch {
 # ------------------------------------------------------------------
 # 7. SMTP AUTH Disabled (CIS 6.5.4)
 # ------------------------------------------------------------------
+$smtpAuthDisabled = $null
 try {
     Write-Verbose "Checking SMTP AUTH configuration..."
     $transportConfig = Get-TransportConfig -ErrorAction Stop
@@ -420,6 +421,63 @@ try {
 }
 catch {
     Write-Warning "Could not check SMTP AUTH configuration: $_"
+}
+
+# ------------------------------------------------------------------
+# 7b. Mailboxes that may use SMTP AUTH (#1482)
+# ------------------------------------------------------------------
+# A mailbox can override the setting of the organization. EXO-AUTH-002 stays the CIS check
+# for the organization, and this check names who can still send mail this way.
+$smtpGapParams = @{
+    CheckId            = 'EXO-SMTPAUTH-001'
+    Category           = 'Authentication'
+    SettingName        = @{ 'EXO-SMTPAUTH-001' = 'Mailboxes Allowed to Use SMTP AUTH' }
+    EvidenceSource     = 'Get-TransportConfig, Get-CASMailbox'
+    PermissionRequired = 'Exchange Online: View-Only Configuration, View-Only Recipients'
+}
+if ($null -eq $smtpAuthDisabled) {
+    Register-EvidenceGap @smtpGapParams -Source 'SMTP AUTH setting of the organization' -Reason 'Get-TransportConfig returned no value for SmtpClientAuthenticationDisabled'
+}
+else {
+    try {
+        Write-Verbose "Checking which mailboxes may use SMTP AUTH..."
+        $casMailboxes = @(Get-CASMailbox -ResultSize Unlimited -ErrorAction Stop -WarningAction SilentlyContinue | Where-Object { $_ })
+        if ($casMailboxes.Count -and -not $casMailboxes[0].PSObject.Properties['SmtpClientAuthenticationDisabled']) {
+            throw 'Get-CASMailbox returned no SmtpClientAuthenticationDisabled value'
+        }
+        $smtpEnabled = @($casMailboxes | Where-Object { $_.SmtpClientAuthenticationDisabled -eq $false } | ForEach-Object {
+            [PSCustomObject]@{ Name = [string]$(if ($_.DisplayName) { $_.DisplayName } else { $_.Name }); Address = [string]$_.PrimarySmtpAddress }
+        } | Sort-Object -Property Address)
+        # Blank means that the mailbox follows the organization.
+        $smtpBlank = @($casMailboxes | Where-Object { $null -eq $_.SmtpClientAuthenticationDisabled }).Count
+        $smtpInherits = if ($smtpAuthDisabled) { 0 } else { $smtpBlank }
+        $smtpAllowed = $smtpEnabled.Count + $smtpInherits
+        $smtpText = if (-not $smtpAllowed) { 'No mailbox may use SMTP AUTH' }
+        elseif ($smtpInherits) { "$smtpAllowed of $($casMailboxes.Count) mailboxes may use SMTP AUTH, $smtpInherits of them because it is on for the organization" }
+        else {
+            "SMTP AUTH is off for the organization, but $($smtpEnabled.Count) mailbox$(if ($smtpEnabled.Count -eq 1) { ' has' } else { 'es have' }) it turned on: " +
+            "$(@($smtpEnabled | Select-Object -First 10 | ForEach-Object { $_.Address }) -join '; ')$(if ($smtpEnabled.Count -gt 10) { "; and $($smtpEnabled.Count - 10) more" })"
+        }
+        $settingParams = @{
+            Category           = 'Authentication'
+            Setting            = 'Mailboxes Allowed to Use SMTP AUTH'
+            CurrentValue       = $smtpText
+            RecommendedValue   = 'No mailbox, or only the few that a device or app still needs'
+            Status             = if ($smtpAllowed) { 'Warning' } else { 'Pass' }
+            CheckId            = 'EXO-SMTPAUTH-001'
+            Remediation        = 'Find out which device or app sends through each mailbox, and move it to OAuth or to a connector for SMTP relay. Then turn SMTP AUTH off for the mailbox. Run: Set-CASMailbox -Identity <mailbox> -SmtpClientAuthenticationDisabled $true. Turn it off for the organization too. Run: Set-TransportConfig -SmtpClientAuthenticationDisabled $true.'
+            Evidence           = [PSCustomObject]@{ OrganizationAllows = -not $smtpAuthDisabled; Allowed = $smtpAllowed; Mailboxes = $casMailboxes.Count; TurnedOn = @($smtpEnabled | Select-Object -First 200) }
+            EvidenceSource     = 'Get-TransportConfig, Get-CASMailbox'
+            CollectionMethod   = 'Direct'
+            PermissionRequired = 'Exchange Online: View-Only Configuration, View-Only Recipients'
+            Limitations        = 'Shows who may use SMTP AUTH, not who does. Security defaults or a Conditional Access policy can still refuse the sign-in. An app that signs in with OAuth uses the same setting.'
+        }
+        Add-Setting @settingParams
+    }
+    catch {
+        Write-Warning "Could not check which mailboxes may use SMTP AUTH: $_"
+        Register-EvidenceGap @smtpGapParams -Source 'Mailbox settings for SMTP AUTH' -Reason "$_"
+    }
 }
 
 # ------------------------------------------------------------------
@@ -1005,6 +1063,64 @@ try {
 }
 catch {
     Write-Warning "Could not check for mail forwarded to personal mail services: $_"
+}
+
+# ------------------------------------------------------------------
+# 17. Exchange Web Services (#1481)
+# ------------------------------------------------------------------
+# Microsoft switches EWS off (controls/microsoft-deadlines.json has the date). Until then:
+#   False          no app can use it
+#   True + list    only the listed apps can use it
+#   True, no list  Microsoft blocks every app since October 2026
+#   blank          every app with permission can use it until Microsoft's shutdown reaches the tenant
+$ewsGapParams = @{
+    CheckId            = 'EXO-EWS-001'
+    Category           = 'Authentication'
+    SettingName        = @{ 'EXO-EWS-001' = 'Exchange Web Services Access' }
+    EvidenceSource     = 'Get-OrganizationConfig (EwsEnabled, EwsAllowedAppIDs)'
+    PermissionRequired = 'Exchange Online: View-Only Configuration'
+}
+if (-not $orgConfig -or -not $orgConfig.PSObject.Properties['EwsEnabled']) {
+    $ewsReason = if ($orgConfig) { 'Get-OrganizationConfig returned no EwsEnabled value' } else { 'Get-OrganizationConfig could not be read' }
+    Register-EvidenceGap @ewsGapParams -Source 'Exchange Web Services setting' -Reason $ewsReason
+}
+else {
+    try {
+        Write-Verbose "Checking Exchange Web Services..."
+        $ewsApps = @()
+        $ewsState = if ($null -eq $orgConfig.EwsEnabled -or "$($orgConfig.EwsEnabled)" -eq '') { 'NotSet' } elseif ("$($orgConfig.EwsEnabled)" -eq 'False') { 'Off' } else { 'Listed' }
+        if ($ewsState -eq 'Listed') {
+            # Exchange returns the list only on request.
+            $ewsPolicy = Get-OrganizationConfig -RetrieveEwsOperationAccessPolicy -ErrorAction Stop
+            if (-not $ewsPolicy.PSObject.Properties['EwsAllowedAppIDs']) { throw 'Get-OrganizationConfig returned no EwsAllowedAppIDs value' }
+            $ewsApps = @("$($ewsPolicy.EwsAllowedAppIDs)" -split '[,;\s]+' | Where-Object { $_ } | ForEach-Object { $_.ToLowerInvariant() } | Sort-Object -Unique)
+            if (-not $ewsApps.Count) { $ewsState = 'NoList' }
+        }
+        $settingParams = @{
+            Category           = 'Authentication'
+            Setting            = 'Exchange Web Services Access'
+            CurrentValue       = switch ($ewsState) {
+                'Off'    { 'Off' }
+                'Listed' { "On for $($ewsApps.Count) allowed app$(if ($ewsApps.Count -ne 1) { 's' })" }
+                'NoList' { 'On, but no app is on the allow list, so Microsoft blocks every app' }
+                'NotSet' { 'Not set, so every app with permission can use it until Microsoft switches it off' }
+            }
+            RecommendedValue   = 'Off, or on only for named apps that are about to move to Microsoft Graph'
+            Status             = switch ($ewsState) { 'Off' { 'Pass' } 'NotSet' { 'Warning' } default { 'Review' } }
+            CheckId            = 'EXO-EWS-001'
+            Remediation        = 'Microsoft 365 admin center > Reports > Usage > Exchange > EWS usage shows which apps still use it. Ask each vendor for a version that uses Microsoft Graph, then turn EWS off. Run: Set-OrganizationConfig -EwsEnabled $false. To keep it for a few apps until Microsoft switches it off, name all of them, because the command replaces the whole list. Run: Set-OrganizationConfig -EwsEnabled $true -EwsAllowedAppIDs "<app ID>,<app ID>".'
+            Evidence           = [PSCustomObject]@{ State = $ewsState; AllowedAppIds = $ewsApps }
+            EvidenceSource     = 'Get-OrganizationConfig (EwsEnabled, EwsAllowedAppIDs)'
+            CollectionMethod   = 'Direct'
+            PermissionRequired = 'Exchange Online: View-Only Configuration'
+            Limitations        = 'Shows which apps may use EWS, not which ones do. A single mailbox can have its own setting. Sharing calendars with other organizations keeps working without the allow list.'
+        }
+        Add-Setting @settingParams
+    }
+    catch {
+        Write-Warning "Could not check Exchange Web Services: $_"
+        Register-EvidenceGap @ewsGapParams -Source 'Exchange Web Services allow list' -Reason "$_"
+    }
 }
 
 # ------------------------------------------------------------------

@@ -237,6 +237,14 @@ test('I17 · an account shows what it reaches, and tags rank the ones that matte
   assert.deepEqual(accounts(ReportModel.create(ran)).find(r => r.DisplayName === 'Active').$reach.missing, []);
 });
 
+test('I17b · shared mailboxes are listed apart and get no tag', () => {
+  const access = table('s11', '11c-Mailbox-Permissions.csv', ['Mailbox','MailboxAddress','PermissionType','GrantedTo','MailboxType'], [
+    ['Info','info@example.test','FullAccess','admin@example.test','SharedMailbox'], ['Info','info@example.test','SendAs','admin@example.test','SharedMailbox'], ['Idle','idle@example.test','SendAs','admin@example.test','UserMailbox']]);
+  const row = accounts(fixture([access])).find(r => r.DisplayName === 'Admin');
+  assert.deepEqual(row.$tags.map(t => t[0]), ['Global Admin', 'Sends as others']);
+  assert.deepEqual([row.$reach.access.shared.size, row.$reach.access.sends.size, row.$reach.access.opens.size], [1, 1, 0]);
+});
+
 test('I18 · the account detail links to exactly the mailboxes the account can open', async t => {
   const {doc, get, wait, button} = await candidate(t, fixture(reachSources).data, '#inventory');
   button('All accounts').click();
@@ -308,6 +316,9 @@ test('I17 · app permissions follow the tiers, and each dangerous one says what 
   assert.deepEqual(['User.ReadWrite.All', 'User.ReadWrite.All (SharePoint Online)', 'Sites.FullControl.All (SharePoint Online)', 'Reports.Read.All', 'TeamSettings.ReadWrite.All', 'Exchange.ManageAsApp (Exchange Online)']
     .map(name => permissions.read(name).kind), ['takeover', 'write', 'data', 'other', 'write', 'other']);
   assert.equal(permissions.app({PermissionTier:'Tier 0', ApplicationPermissions:'User.ReadWrite.All (SharePoint Online)'}).high, false);
+  // SharePoint's own names for what people consent to (#1497).
+  assert.deepEqual(['AllSites.FullControl', 'AllSites.Manage', 'AllSites.Write'].map(name => permissions.read(name).effect),
+    ['control every SharePoint site and its files', 'read and change everything in every SharePoint site', 'read and change everything in every SharePoint site']);
   assert.equal(permissions.app({PermissionTier:'', ApplicationPermissions:''}).label, '', 'permissions that were not read say nothing');
 
   const grants = evidence.grants({checkId:'ENTRA-ENTAPP-003.1'}, '2 finding(s): Sync: Directory.ReadWrite.All; Sync: Group.ReadWrite.All | 3 Microsoft first-party app(s) with Tier 0 permissions (expected, not counted)');
@@ -358,4 +369,21 @@ test('I07 · outside activity says what was read and never shows an unread activ
   button('See each rule').click();
   await wait(() => get('.hunt-table'));
   assert.match(get('.hunt-table').textContent, /Exchange delivered 26 message.*ana@example\.test/);
+});
+
+test('failed attempts never count as use, and older accounts get no "never signed in"', () => {
+  const row = (name, attempt, patch = {}) => ({...Object.fromEntries(user(name, {LastActivityDateTime:'', LastSignInDateTime:attempt, ...patch})
+    .map((cell, i) => [userHeaders[i], cell])), LastAttemptDateTime:attempt});
+  const rows = acc.build(fixture())([
+    row('Attacked', '2026-01-14T00:00:00Z', {LastActivityDateTime:'2025-08-01T00:00:00Z'}),
+    row('Old', '2026-01-14T00:00:00Z', {CreatedDateTime:'2020-01-01T00:00:00Z'}),
+    row('New', '2026-01-14T00:00:00Z'), row('Used', '2026-01-10T06:00:00Z', {LastActivityDateTime:'2026-01-10T00:00:00Z'})]);
+  const [attacked, old, fresh, used] = rows;
+  assert.deepEqual(rows.map(r => r.$tier?.label), ['90–179 days', '365+ days', 'Never signed in', undefined]);
+  assert.deepEqual(rows.map(r => !!r.$failed), [true, true, true, false]);
+  assert.equal(attacked.$use.text, '2025-08-01');
+  assert.equal(old.$use.text, 'Before December 2023');
+  assert.equal(fresh.$last, null);
+  assert.equal(used.$idle, 5);
+  assert.deepEqual(hits(rows, 90, 'never'), ['New']);
 });

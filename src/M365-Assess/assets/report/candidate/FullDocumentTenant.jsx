@@ -101,6 +101,28 @@ function fullDocumentTenant(w, props, goals) {
     }
   }
 
+  const agents = data.redacted ? [] : ReportAgents.list(model);
+  if (agents.length) {
+    const known = agents.filter(ReportAgents.read), alone = known.filter(row => !ReportAgents.people(row).length);
+    goal('See which AI agents have access',w.chapter('AI agents','Agents with their own identity in Entra ID. They can hold access like an app, so each one needs a person who is responsible.'));
+    w.facts(w.main,[['Agents',agents.length.toLocaleString()],['With high access',agents.filter(ReportAgents.strong).length.toLocaleString()],
+      ['Without a responsible person',known.length ? alone.length.toLocaleString() : 'Not collected'],
+      ['Created in the 30 days before the assessment',agents.filter(row => ReportAgents.recent(model,row,30)).length.toLocaleString()]]);
+    w.part('Blueprints');
+    w.text('A blueprint is the template that an agent is made from. Turning it off stops all its agents.');
+    listed(w.main,['Blueprint','Published by','Agents','Without a responsible person'],ReportAgents.blueprints(agents).map(({name, origin, rows}) =>
+      [name,origin || null,rows.length.toLocaleString(),rows.some(ReportAgents.read) ? rows.filter(row => alone.includes(row)).length.toLocaleString() : 'Not collected']),{widths:['46%','20%']});
+    const strong = agents.filter(ReportAgents.strong);
+    if (strong.length) {
+      w.part('Agents with high access');
+      listed(w.main,['Agent','Highest access','Responsible','Last sign-in'],strong.map(row => {
+        const {high, label, why} = ReportPermissions.app(row), passed = ReportAgents.inherited(row).filter(p => p.effect);
+        return [row.DisplayName,[high && label + ': ' + why + '.',passed.length && 'Its blueprint can ' + ReportPermissions.say(passed[0]) + ', which an agent can inherit.'].filter(Boolean).join('\n'),
+          ReportAgents.responsible(row),inventorySignIn.value(row)];
+      }),{widths:['24%','42%','20%'],className:'long'});
+    }
+  }
+
   const value = ReportValue.read(model), {seats, subscriptions, usage} = ReportSeats.read(model);
   if (value || seats || subscriptions.length || usage) {
     goal('See which paid features and seats are not used',w.chapter('License use','Which features in the licenses are in use, and which seats may not be needed.'));

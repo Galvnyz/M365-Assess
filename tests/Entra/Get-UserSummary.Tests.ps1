@@ -65,6 +65,20 @@ Describe 'Get-UserSummary' {
         $result.PSObject.Properties.Name | Should -Contain 'CloudOnly'
     }
 
+    It 'counts failed attempts as neither a sign-in nor "never signed in"' {
+        Mock Invoke-MgGraphRequest {
+            @{ value = @(
+                    @{ id = 'a'; userType = 'Member'; accountEnabled = $true; signInActivity = @{ lastSignInDateTime = '2026-12-01T00:00:00Z'; lastSuccessfulSignInDateTime = $null } }
+                    @{ id = 'b'; userType = 'Member'; accountEnabled = $true; signInActivity = $null }
+                    @{ id = 'c'; userType = 'Member'; accountEnabled = $true; signInActivity = @{ lastSignInDateTime = $null; lastSuccessfulSignInDateTime = [datetime]::UtcNow.AddDays(-1).ToString('o') } }
+                ); '@odata.nextLink' = $null }
+        }
+        $summary = & "$PSScriptRoot/../../src/M365-Assess/Entra/Get-UserSummary.ps1"
+        $summary.SignedIn | Should -Be 1
+        $summary.NeverSignedIn | Should -Be 1
+        $summary.StaleMember | Should -Be 2
+    }
+
     It 'Counts totals correctly' {
         $result.TotalUsers | Should -Be 3
         $result.Licensed | Should -Be 2

@@ -188,6 +188,22 @@ Describe 'Inventory comparison (#1461)' {
         (Get-Area $result 'accounts').added | Should -Be 20
     }
 
+    It 'does not call access to shared mailboxes new when the baseline never read them' {
+        $after = Write-Run -Name 'shared' -Change {
+            param($data)
+            $row = { param($Box, $Type, $To) [pscustomobject]@{ Mailbox = $Box; MailboxAddress = "$Box@example.test"; MailboxType = $Type; PermissionType = 'FullAccess'; GrantedTo = $To; Inherited = 'False' } }
+            # Ada was a user mailbox and is shared now. Bo is a user mailbox with new access.
+            $data['11c-Mailbox-Permissions.csv'] = @((& $row 'ada' 'SharedMailbox' 'bo@example.test'), (& $row 'info' 'SharedMailbox' 'bo@example.test'), (& $row 'bo' 'UserMailbox' 'ada@example.test'))
+        }
+        $old = $before | ConvertTo-Json -Depth 6 | ConvertFrom-Json -AsHashtable
+        $old.Areas.mailboxAccess.Remove('AllMailboxTypes')
+        $result = Compare-InventorySnapshot -Before $old -After $after
+        @($result.changes).id | Should -Be 'bo@example.test'
+        (Get-Area $result 'mailboxAccess').after | Should -Be 2
+        # From the next run on both sides have them.
+        @((Compare-InventorySnapshot -Before $before -After $after).changes).id | Sort-Object | Should -Be @('bo@example.test', 'info@example.test')
+    }
+
     It 'survives being saved with the baseline' {
         $folder = (New-Item -Path "$TestDrive/saved" -ItemType Directory).FullName
         Save-InventoryBaseline -BaselineFolder $folder -Snapshot $before

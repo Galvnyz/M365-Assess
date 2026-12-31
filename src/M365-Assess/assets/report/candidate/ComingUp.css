@@ -1,0 +1,27 @@
+.coming-up { display: grid; gap: var(--row) }
+.coming-up > p { max-width: 80ch; font-size: .91rem }
+.coming-list { border: 1px solid var(--rule); border-radius: var(--radius); background: var(--panel) }
+.coming-list details + details { border-top: 1px solid var(--rule) }
+.coming-list summary {
+  display: grid; grid-template-columns: 11rem minmax(0,1fr) auto; align-items: baseline; gap: 4px var(--space);
+  padding: var(--inset); list-style: none;
+}
+.coming-list summary::-webkit-details-marker { display: none }
+.coming-list summary:focus-visible { outline-offset: -4px; border-radius: 8px }
+.coming-list summary:hover strong { color: var(--accent); text-decoration: underline; text-underline-offset: .15em }
+.coming-list summary strong { display: block; font-size: 1.02rem }
+.coming-list summary small { color: var(--sub); font-size: .88rem; font-weight: 400 }
+.coming-list summary svg { color: var(--accent); align-self: center }
+.coming-list details[open] summary svg { transform: rotate(180deg) }
+.coming-when { font-weight: 650; font-size: .91rem; color: var(--warn) }
+.coming-when.past { color: var(--bad) }
+.coming-more { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--row); padding: 0 var(--inset) var(--inset); font-size: .91rem }
+.coming-more p { max-width: 80ch }
+.coming-more table { min-width: 36rem }
+.coming-more .flex { flex-wrap: wrap; gap: 4px 20px; align-items: baseline }
+@media (max-width: 40em) {
+  .coming-list summary { grid-template-columns: minmax(0,1fr) auto }
+  .coming-when { grid-column: 1 }
+  .coming-list summary > :nth-child(2) { grid-column: 1 }
+  .coming-list summary svg { grid-column: 2; grid-row: 1 / span 2 }
+}

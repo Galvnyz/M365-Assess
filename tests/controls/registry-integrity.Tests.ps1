@@ -34,6 +34,10 @@ Describe 'Control Registry Integrity' {
         }
     }
 
+    It 'Every reference is a web address' {
+        @($checks | ForEach-Object { $_.references } | Where-Object { $_ -and $_.url -notmatch '^https://[^\s\\<>"]+$' }).url | Should -BeNullOrEmpty
+    }
+
     It 'All automated checks have a collector field' {
         $automated = $checks | Where-Object { $_.hasAutomatedCheck -eq $true }
         foreach ($check in $automated) {

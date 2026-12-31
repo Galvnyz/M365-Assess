@@ -850,7 +850,7 @@ foreach ($policy in $caPolicies) {
         $limits = @(
             if ($conditions.users.includeUsers -notcontains 'All') { 'selected users' }
             if ($clients.Count -and $clients -notcontains 'all' -and -not ($clients -contains 'browser' -and $clients -contains 'mobileAppsAndDesktopClients')) { 'some client types' }
-            if (@($conditions.signInRiskLevels; $conditions.userRiskLevels) | Where-Object { $_ }) { 'risky sign-ins or users' }
+            if (@($conditions.signInRiskLevels; $conditions.userRiskLevels; $conditions.insiderRiskLevels) | Where-Object { $_ }) { 'risky sign-ins or users' }
             if ($conditions.locations.includeLocations -and $conditions.locations.includeLocations -notcontains 'All') { 'selected locations' }
             if ($conditions.platforms.includePlatforms -and $conditions.platforms.includePlatforms -notcontains 'all') { 'selected platforms' }
             if ($conditions.devices.deviceFilter) { 'filtered devices' }

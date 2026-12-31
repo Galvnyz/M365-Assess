@@ -237,16 +237,18 @@ try {
                 if ($signInFailed.ContainsKey($adminId)) { continue }
                 $admin = $adminMap[$adminId]
                 $activity = $signInData[$adminId]
-                $lastSignIn = if ($activity) { $activity.lastSignInDateTime } else { $null }
+                $use = Get-AccountUse -SignInActivity $activity
+                $attempts = if ($use.FailedUntil) { ", attempts without success until $($use.FailedUntil.ToString('yyyy-MM-dd'))" } else { '' }
 
-                if (-not $lastSignIn) {
+                if (-not $use.LastUse) {
                     if (-not (Test-EmergencyAccessName -Name @([string]$admin.DisplayName))) {
-                        $staleAdmins += "$($admin.DisplayName) ($($admin.UserPrincipalName)) - Never signed in"
+                        $what = if ($use.AttemptsOnly) { 'No successful sign-in since December 2023' } else { 'Never signed in' }
+                        $staleAdmins += "$($admin.DisplayName) ($($admin.UserPrincipalName)) - $what$attempts"
                     }
                 }
-                elseif ([datetime]$lastSignIn -lt $cutoffDate) {
-                    $daysSince = [math]::Round(((Get-Date) - [datetime]$lastSignIn).TotalDays)
-                    $staleAdmins += "$($admin.DisplayName) ($($admin.UserPrincipalName)) - Last sign-in: $([datetime]$lastSignIn | Get-Date -Format 'yyyy-MM-dd') ($daysSince days ago)"
+                elseif ($use.LastUse -lt $cutoffDate.ToUniversalTime()) {
+                    $daysSince = [math]::Round(([datetime]::UtcNow - $use.LastUse).TotalDays)
+                    $staleAdmins += "$($admin.DisplayName) ($($admin.UserPrincipalName)) - Last sign-in: $($use.LastUse.ToString('yyyy-MM-dd')) ($daysSince days ago)$attempts"
                 }
             }
 

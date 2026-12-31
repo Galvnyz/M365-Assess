@@ -111,7 +111,7 @@ jobs:
             Register-PSRepository -Default -ErrorAction Stop
           }
           Set-PSRepository -Name PSGallery -InstallationPolicy Trusted -ErrorAction Stop
-          Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
+          Install-Module PSScriptAnalyzer -Force -Scope CurrentUser -RequiredVersion 1.25.0
           Install-Module Pester -Force -Scope CurrentUser -RequiredVersion 5.7.1
           Install-Module ImportExcel -Force -Scope CurrentUser -RequiredVersion 7.8.10
 

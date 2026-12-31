@@ -91,6 +91,9 @@ CheckId is sub-numbered (e.g., `CA-REPORTONLY-001.1`). See `.claude/rules/pester
    A new local check goes in `newChecks` there
 7. Run PSScriptAnalyzer lint before committing
 
+When Microsoft announces a date on which something stops, add it to `controls/microsoft-deadlines.json` with the
+check that finds what it affects, set `checked` to today, and run `npm run build`.
+
 Every registry check must be emitted by a collector or allowlisted in
 `planned-checks.json` with a tracking issue. Upstream duplicates of a live check go in
 `sync-scope.json` `excludedCheckIds`, which the sync and `Import-ControlRegistry` drop.

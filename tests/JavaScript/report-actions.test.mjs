@@ -157,7 +157,7 @@ test('A07 — every legacy display key maps to a control, including finalized co
   const saved = {copyKind:'finalized',hiddenElements:[...oldKeys,'unknown-setting']};
   const {doc,get,wait,button} = await candidate(t,fixture(),'#actions',saved);
   // Controls added after the legacy report have no legacy key to migrate.
-  const added = ['briefing-exposures'];
+  const added = ['briefing-exposures','briefing-coming-up'];
   const checks = () => [...doc.querySelectorAll('.plan-display input')].filter(input => !added.includes(input.value));
   const visit = async (view,selector) => {
     // Actions is a tab on Findings, not a menu entry.

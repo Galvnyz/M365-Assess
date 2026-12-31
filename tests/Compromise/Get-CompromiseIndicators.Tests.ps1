@@ -60,7 +60,7 @@ BeforeAll {
 
 AfterAll {
     Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue
-    Remove-Variable -Name IocTestRuleCalls -Scope Global -ErrorAction SilentlyContinue
+    Remove-Variable -Name IocTestRuleCalls, IocTestRoleLog -Scope Global -ErrorAction SilentlyContinue
 }
 
 Describe 'Get-CompromiseIndicators mailbox scope' {
@@ -519,7 +519,7 @@ Describe 'Get-CompromiseIndicators directory scope' {
         }
 
         It 'should query each activity name or category separately with a date filter' {
-            Should -Invoke Invoke-MgGraphRequest -Times 22 -Exactly -Scope Context -ParameterFilter { $Uri -match 'directoryAudits' -and $Uri -match 'activityDateTime' }
+            Should -Invoke Invoke-MgGraphRequest -Times 28 -Exactly -Scope Context -ParameterFilter { $Uri -match 'directoryAudits' -and $Uri -match 'activityDateTime' }
         }
     }
 
@@ -594,6 +594,24 @@ Describe 'Get-CompromiseIndicators directory scope' {
             "$($finding.Evidence)" | Should -Match '"Time":"2026-11-10T09:15:00Z"'
         }
 
+        It 'should know the names that SharePoint uses itself, and not take Mail.ReadBasic for Mail.Read (#1497)' {
+            Mock Invoke-MgGraphRequest {
+                @{ value = @(
+                        (New-TestAuditEvent -Activity 'Consent to application' -Target 'Site Copier' -Modified @(
+                            @{ displayName = 'ConsentAction.Permissions'; newValue = '"[] => [[Scope: AllSites.FullControl User.Read]]"' }
+                        )),
+                        (New-TestAuditEvent -Activity 'Consent to application' -Target 'Header Reader' -Modified @(
+                            @{ displayName = 'ConsentAction.Permissions'; newValue = '"[] => [[Scope: Mail.ReadBasic User.Read]]"' }
+                        ))
+                    )
+                }
+            } -ParameterFilter { $Uri -match [regex]::Escape([uri]::EscapeDataString("activityDisplayName eq 'Consent to application'")) }
+            $found = Get-Finding -Results @(& $script:collectorPath -Scope Directory) -Setting 'Consent grants for high-impact permissions'
+            $rows = @(("$($found.Evidence)" | ConvertFrom-Json).events)
+            @($rows.Target) | Should -Be @('Site Copier')
+            $rows[0].Detail | Should -Match 'AllSites\.FullControl'
+        }
+
         It 'should warn on a credential addition' {
             $finding = Get-Finding -Results $script:results -Setting 'Credentials added to applications and service principals'
             $finding.Status | Should -Be 'Warning'
@@ -608,6 +626,95 @@ Describe 'Get-CompromiseIndicators directory scope' {
             $evidence.events.Target | Should -Be @('new.admin@contoso.com', 'mystery@contoso.com')
             $evidence.events[0].Detail | Should -Match 'Global Administrator'
             $evidence.events[1].Detail | Should -Match 'could not be identified'
+        }
+    }
+
+    Context 'when roles are given through PIM (#1487)' {
+        BeforeAll {
+            # Shapes and timing as Entra ID wrote them in December 2026.
+            function New-RoleEvent {
+                param([string]$Activity, [string]$Time, [string]$By = 'boss@contoso.com', [string]$Member = 'new.admin', [string]$Role = 'Global Administrator', [string]$Category = 'RoleManagement', [string]$Result = 'success', [string]$Until)
+                $template = "id-$Role"
+                $user = @{ id = "$Member-id"; type = 'User'; displayName = $Member; userPrincipalName = "$Member@contoso.com"; modifiedProperties = @() }
+                $targets = if ($Activity -match 'PIM') {
+                    @{ id = 'r1'; type = 'Role'; displayName = $Role; modifiedProperties = @(@{ displayName = 'TemplateId'; newValue = "`"$template`"" }) }
+                    @{ id = 'd1'; type = 'Directory'; displayName = 'Contoso' }
+                    $user
+                    @{ id = 'q1'; type = 'Request' }
+                    @{ id = 'o1'; type = 'Other' }
+                }
+                else {
+                    $user.modifiedProperties = @(
+                        @{ displayName = 'Role.DisplayName'; newValue = "`"$($Role -replace '^Global', 'Company')`"" }
+                        @{ displayName = 'Role.TemplateId'; newValue = "`"$template`"" }
+                    )
+                    $user
+                    @{ id = 'r1'; type = 'Role' }
+                }
+                @{
+                    activityDateTime = "2026-11-10T$Time`Z"; activityDisplayName = $Activity; category = $Category; result = $Result
+                    initiatedBy = if ($By -eq 'MS-PIM') { @{ app = @{ displayName = 'MS-PIM' } } } else { @{ user = @{ userPrincipalName = $By } } }
+                    targetResources = @($targets)
+                    additionalDetails = @(if ($Until) { @{ key = 'ExpirationTime'; value = $Until } })
+                }
+            }
+            function Get-RoleRow {
+                param([hashtable[]]$LogEvent)
+                # Global: a mock called from the collector has the collector's script scope.
+                $global:IocTestRoleLog = $LogEvent
+                $rows = @(& $script:collectorPath -Scope Directory 3>$null)
+                $finding = Get-Finding -Results $rows -Setting 'Members added to privileged roles'
+                @(("$($finding.Evidence)" | ConvertFrom-Json).events | Where-Object { $_ })
+            }
+            Mock Invoke-MgGraphRequest { New-SkuResponse -Plans 'AAD_PREMIUM' } -ParameterFilter { $Uri -match 'subscribedSkus' }
+            Mock Invoke-MgGraphRequest {
+                $asked = [uri]::UnescapeDataString($Uri)
+                @{ value = @($global:IocTestRoleLog | Where-Object { $asked.Contains("activityDisplayName eq '$($_.activityDisplayName)'") }) }
+            } -ParameterFilter { $Uri -match 'directoryAudits' }
+        }
+
+        It 'shows one row for an assignment through PIM, with the person who asked for it: <Text>' -ForEach @(
+            @{ Pim = 'Add member to role in PIM completed (permanent)'; Plain = 'Add member to role'; Text = 'Added to privileged role: Global Administrator, permanently, through PIM' }
+            @{ Pim = 'Add member to role in PIM completed (timebound)'; Plain = 'Add member to role'; Text = 'Added to privileged role: Global Administrator, until 2027-01-05, through PIM'; Until = '2027-01-05T08:00:00Z' }
+            @{ Pim = 'Add eligible member to role in PIM completed (permanent)'; Plain = 'Add eligible member to role'; Text = 'Made eligible for privileged role: Global Administrator, permanently, through PIM' }
+            @{ Pim = 'Add eligible member to role in PIM completed (timebound)'; Plain = 'Add eligible member to role'; Text = 'Made eligible for privileged role: Global Administrator, for a limited time, through PIM' }
+        ) {
+            $rows = Get-RoleRow (New-RoleEvent $Plain '09:15:01' -By 'MS-PIM'), (New-RoleEvent $Pim '09:15:03' -Until $Until)
+            $rows.Count | Should -Be 1
+            $rows[0].Actor | Should -Be 'boss@contoso.com'
+            $rows[0].Target | Should -Be 'new.admin@contoso.com'
+            $rows[0].Detail | Should -Be $Text
+        }
+
+        It 'shows an assignment outside PIM once' {
+            $plain = New-RoleEvent 'Add member to role' '09:15:00'
+            $outside = New-RoleEvent 'Add member to role outside of PIM (permanent)' '09:16:15'
+            $rows = Get-RoleRow $plain, $outside
+            $rows.Count | Should -Be 1
+            $rows[0].Activity | Should -Be 'Add member to role'
+            (Get-RoleRow $outside).Detail | Should -Be 'Added to privileged role: Global Administrator, permanently and outside PIM'
+        }
+
+        It 'leaves out activations, and keeps a PIM event that nothing explains' {
+            $plain = New-RoleEvent 'Add member to role' '09:15:01' -By 'MS-PIM'
+            Get-RoleRow $plain, (New-RoleEvent 'Add member to role completed (PIM activation)' '09:15:03' -By 'new.admin@contoso.com') | Should -BeNullOrEmpty
+            (Get-RoleRow $plain).Detail | Should -BeLike '*PIM wrote this, and the log does not show who asked for it'
+        }
+
+        It 'does not pair events of another <_>' -ForEach 'role', 'member', 'hour' {
+            $plain = New-RoleEvent 'Add member to role' '09:15:01' -By 'MS-PIM'
+            $other = switch ($_) {
+                'role' { New-RoleEvent 'Add member to role in PIM completed (permanent)' '09:15:03' -Role 'User Administrator' }
+                'member' { New-RoleEvent 'Add member to role in PIM completed (permanent)' '09:15:03' -Member 'someone' }
+                'hour' { New-RoleEvent 'Add member to role in PIM completed (permanent)' '10:15:03' }
+            }
+            (Get-RoleRow $plain, $other).Count | Should -Be 2
+        }
+
+        It 'leaves out PIM for groups, failed requests and roles with little access' {
+            $name = 'Add member to role in PIM completed (permanent)'
+            Get-RoleRow (New-RoleEvent $name '09:15:03' -Category 'GroupManagement'), (New-RoleEvent $name '09:15:03' -Result 'failure'),
+                (New-RoleEvent $name '09:15:03' -Role 'Message Center Reader') | Should -BeNullOrEmpty
         }
     }
 

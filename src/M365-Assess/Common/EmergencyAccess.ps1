@@ -18,6 +18,8 @@ function Test-EmergencyAccessName {
     [bool](@($Name) -match 'break.?glass|emergency.?access|emer.?admin|bg.?admin')
 }
 
+. (Join-Path -Path $PSScriptRoot -ChildPath 'AccountUse.ps1')
+
 function Get-DirectoryUserDetail {
     <#
     .SYNOPSIS
@@ -63,6 +65,7 @@ function Get-DirectoryUserDetail {
         }
         foreach ($user in @($response.value)) {
             if (-not $user -or -not $user.id) { continue }
+            $use = Get-AccountUse -SignInActivity $user.signInActivity
             $details[[string]$user.id] = [PSCustomObject]@{
                 Id                    = [string]$user.id
                 DisplayName           = [string]$user.displayName
@@ -72,7 +75,8 @@ function Get-DirectoryUserDetail {
                 LicenseCount          = @($user.assignedLicenses | Where-Object { $_ }).Count
                 HasMail               = -not [string]::IsNullOrWhiteSpace($user.mail)
                 SignInRead            = $signInRead
-                LastSignIn            = if ($user.signInActivity) { $user.signInActivity.lastSignInDateTime } else { $null }
+                LastSignIn            = $use.LastUse
+                AttemptsOnly          = $use.AttemptsOnly
             }
         }
     }
@@ -144,7 +148,8 @@ function Get-EmergencyAccessAccount {
             if ($detailRow.LicenseCount -eq 0) { $signals.Add('no licence') }
             if (-not $detailRow.HasMail) { $signals.Add('no mailbox') }
             if ($detailRow.SignInRead) {
-                if (-not $detailRow.LastSignIn) { $signals.Add('no sign-in recorded') }
+                if ($detailRow.AttemptsOnly) { $signals.Add('no successful sign-in since December 2023') }
+                elseif (-not $detailRow.LastSignIn) { $signals.Add('no sign-in recorded') }
                 elseif ([datetime]$detailRow.LastSignIn -lt (Get-Date).AddDays(-$rareSignInDays)) { $signals.Add("no sign-in for $rareSignInDays days") }
             }
             if ($signals.Count -lt 2) { continue }

@@ -102,7 +102,8 @@ catch {
             'CA-DEVICE-001', 'CA-DEVICE-002', 'CA-INTUNE-001', 'CA-DEVICECODE-001',
             'CA-REPORTONLY-001', 'CA-SESSION-001', 'CA-RISKPOLICY-001', 'CA-ROLECOVERAGE-001',
             'CA-FALLBACK-001', 'CA-NAMEDLOC-002', 'CA-STALEREF-001',
-            'CA-SIGNIN-FREQ-002', 'CA-GEOBLOCK-001', 'CA-AUTHTRANSFER-001', 'CA-LOCKOUT-001'
+            'CA-SIGNIN-FREQ-002', 'CA-GEOBLOCK-001', 'CA-AUTHTRANSFER-001', 'CA-LOCKOUT-001',
+            'CA-INSIDERRISK-001'
         )
         Category           = 'Conditional Access'
         SettingName        = @{
@@ -112,6 +113,7 @@ catch {
             'CA-GEOBLOCK-001'     = 'Geographic Access Restriction Policy'
             'CA-AUTHTRANSFER-001' = 'Authentication Transfer Blocked'
             'CA-LOCKOUT-001'      = 'Administrator Lockout Risk in Block Policies'
+            'CA-INSIDERRISK-001'  = 'Insider Risk Blocked'
         }
         EvidenceSource     = '/v1.0/identity/conditionalAccess/policies'
         PermissionRequired = 'Policy.Read.All'
@@ -166,7 +168,7 @@ $cisAdminRoles = [ordered]@{
 # Helper: check if a policy targets admin roles
 function Test-TargetAdminRole {
     param([hashtable]$Policy)
-    $includeRoles = $Policy['conditions']['users']['includeRoles']
+    $includeRoles = $Policy.conditions.users.includeRoles
     if (-not $includeRoles) { return $false }
     foreach ($role in $includeRoles) {
         if ($role -in $adminRoleIds -or $cisAdminRoles.Contains($role)) { return $true }
@@ -186,7 +188,7 @@ function Test-CaAppliesToAdminSignIn {
 # Helper: check if a policy targets all users
 function Test-TargetAllUser {
     param([hashtable]$Policy)
-    $includeUsers = $Policy['conditions']['users']['includeUsers']
+    $includeUsers = $Policy.conditions.users.includeUsers
     return ($includeUsers -and ($includeUsers -contains 'All'))
 }
 
@@ -266,7 +268,7 @@ function Get-CaPolicyScope {
     }
     if ($apps.applicationFilter) { $gaps.Add('filters apps') }
     if ($conditions.devices.deviceFilter) { $gaps.Add('filters devices') }
-    if ($conditions.userRiskLevels -or ($conditions.signInRiskLevels -and -not $SignInRisk)) { $gaps.Add('requires specific risk levels') }
+    if ($conditions.userRiskLevels -or $conditions.insiderRiskLevels -or ($conditions.signInRiskLevels -and -not $SignInRisk)) { $gaps.Add('requires specific risk levels') }
     if ($conditions.authenticationFlows.transferMethods -and $conditions.authenticationFlows.transferMethods -ne 'none') {
         $gaps.Add('targets selected authentication flows')
     }
@@ -329,7 +331,7 @@ function Get-CaAdminRoleResult {
     $limited = @()
     foreach ($item in $Policy) {
         $scope = Get-CaPolicyScope -Policy $item -Admin
-        $roles = @(if (Test-TargetAllUser -Policy $item) { $cisAdminRoles.Keys } else { $item['conditions']['users']['includeRoles'] })
+        $roles = @(if (Test-TargetAllUser -Policy $item) { $cisAdminRoles.Keys } else { $item.conditions.users.includeRoles })
         $reached += $roles
         if ($scope.FullScope) { $covered += $roles; $full += $scope } else { $limited += $scope }
     }
@@ -454,7 +456,8 @@ function Test-CaBlocksEveryone {
         ($platforms.Count -eq 0 -or $platforms -contains 'all') -and
         ($transfer -in '', 'none') -and
         @($conditions['signInRiskLevels'] | Where-Object { $_ }).Count -eq 0 -and
-        @($conditions['userRiskLevels'] | Where-Object { $_ }).Count -eq 0
+        @($conditions['userRiskLevels'] | Where-Object { $_ }).Count -eq 0 -and
+        -not $conditions['insiderRiskLevels']
 }
 
 function Get-CaExclusionCount {
@@ -1481,7 +1484,9 @@ catch {
     Write-Warning "Could not check CA authentication transfer block: $_"
 }
 
-# Token Protection (secureSignInSession) is only exposed on the beta CA endpoint.
+# Token Protection (secureSignInSession) and the agent conditions of CA-AGENTRISK-001 are
+# only exposed on the beta CA endpoint.
+$betaCaPolicies = $null
 try {
     Write-Verbose "Checking CA: Token Protection..."
     $betaCaResponse = Invoke-SafeGraphRequest -ExpectCollection -Method GET -Uri '/beta/identity/conditionalAccess/policies' -ErrorAction Stop
@@ -1509,14 +1514,19 @@ catch {
     $gapParams = @{
         Source             = 'Conditional Access policies (beta)'
         Reason             = "$_"
-        CheckId            = @('CA-TOKENPROT-001')
+        CheckId            = @('CA-TOKENPROT-001', 'CA-AGENTRISK-001')
         Category           = 'Conditional Access'
-        SettingName        = @{ 'CA-TOKENPROT-001' = 'Token Protection for Sign-in Sessions' }
+        SettingName        = @{
+            'CA-TOKENPROT-001' = 'Token Protection for Sign-in Sessions'
+            'CA-AGENTRISK-001' = 'High-Risk AI Agents Blocked'
+        }
         EvidenceSource     = '/beta/identity/conditionalAccess/policies'
         PermissionRequired = 'Policy.Read.All'
     }
     Register-EvidenceGap @gapParams
 }
+
+. (Join-Path -Path $_scriptDir -ChildPath 'CaRiskSignalChecks.ps1')
 
 # ------------------------------------------------------------------
 # 15. Persistent Browser Session Without Device Compliance
@@ -1618,7 +1628,7 @@ try {
 
     # Find CA policies that target specific directory roles (not "All users")
     $roleTargetingPolicies = @($enabledPolicies | Where-Object {
-        $includeRoles = $_['conditions']['users']['includeRoles']
+        $includeRoles = $_.conditions.users.includeRoles
         $includeRoles -and $includeRoles.Count -gt 0
     })
 
@@ -1638,7 +1648,7 @@ try {
         # Collect all roles covered by CA policies
         $coveredRoles = [System.Collections.Generic.HashSet[string]]::new()
         foreach ($p in $roleTargetingPolicies) {
-            foreach ($r in $p['conditions']['users']['includeRoles']) {
+            foreach ($r in $p.conditions.users.includeRoles) {
                 [void]$coveredRoles.Add($r)
             }
         }
@@ -1691,7 +1701,17 @@ catch {
 # ------------------------------------------------------------------
 try {
     Write-Verbose "Checking CA: Empty-target policies..."
+    # A policy for guests, workload identities or AI agents has no users, groups or roles.
+    # Graph names agents only in the beta policies.
+    $otherTargetIds = @(@($enabledPolicies) + @($betaCaPolicies) | Where-Object {
+        $clients = $_.conditions.clientApplications
+        $agents = $_.conditions.agents
+        # Graph returns these objects on every policy, mostly with empty lists.
+        $_.conditions.users.includeGuestsOrExternalUsers -or $clients.servicePrincipalFilter -or $clients.agentIdServicePrincipalFilter -or $agents.agentFilter -or
+            @(@($clients.includeServicePrincipals) + @($clients.includeAgentIdServicePrincipals) + @($agents.includeAgentUsers) | Where-Object { $_ }).Count
+    } | ForEach-Object { $_['id'] })
     $emptyTargetPolicies = @($enabledPolicies | Where-Object {
+        if ($_['id'] -in $otherTargetIds) { return $false }
         $users         = $_['conditions']['users']
         $includeUsers  = $users['includeUsers']
         $includeGroups = $users['includeGroups']

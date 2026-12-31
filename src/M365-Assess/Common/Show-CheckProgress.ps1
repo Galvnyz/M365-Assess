@@ -214,6 +214,9 @@ function Initialize-CheckProgress {
             'ATP_ENTERPRISE'                    = 'Microsoft Defender for Office 365'
             'LOCKBOX_ENTERPRISE'                = 'Customer Lockbox'
             'INTUNE_A'                          = 'Microsoft Intune'
+            'INSIDER_RISK'                      = 'Purview Insider Risk Management'
+            'INSIDER_RISK_MANAGEMENT'           = 'Purview Insider Risk Management (older plan)'
+            'AGENT_365'                         = 'Microsoft Agent 365'
             'INFORMATION_PROTECTION_COMPLIANCE' = 'Microsoft 365 compliance (requires Teams license)'
         }
         Write-Host "  $($licenseSkipped.Count) checks skipped (tenant lacks required license):" -ForegroundColor DarkYellow

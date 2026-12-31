@@ -33,7 +33,7 @@ const BriefPriorities = (() => {
     ['CA-PHISHRES-001','methods'], ['ENTRA-AUTHMETHOD-001','methods'], ['ENTRA-AUTHMETHOD-002','methods'],
     ['ENTRA-AUTHMETHOD-003','methods'], ['ENTRA-AUTHMETHOD-004','methods'],
     ['DEFENDER-ALERTS-001','alerts'], ['DEFENDER-ALERTS-002','alerts'],
-    ['CA-DEVICE-001','devices'], ['ENTRA-PERUSER-001','signin'], ['SPO-AUTH-001','signin'], ['EXO-AUTH-002','signin'],
+    ['CA-DEVICE-001','devices'], ['ENTRA-PERUSER-001','signin'], ['SPO-AUTH-001','signin'], ['EXO-AUTH-002','signin'], ['EXO-SMTPAUTH-001','signin'],
     ['POWERBI-AUTH-002','apps'], ['POWERBI-AUTH-003','apps'],
     ['ENTRA-ADMINROLE-SEPARATION-001','admin'], ['ENTRA-SOD-001','admin'],
     ['ENTRA-SSPR-002','admin'], ['CA-SIGNIN-FREQ-001','admin'],

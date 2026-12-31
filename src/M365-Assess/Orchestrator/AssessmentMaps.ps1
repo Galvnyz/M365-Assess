@@ -77,6 +77,7 @@ $collectorMap = [ordered]@{
     'Identity' = @(
         @{ Name = '02-User-Summary';           Script = 'Entra\Get-UserSummary.ps1';              Label = 'User Summary';              RequiredServices = @('Graph') }
         @{ Name = '03-MFA-Report';             Script = 'Entra\Get-MfaReport.ps1';                Label = 'MFA Report';                RequiredServices = @('Graph') }
+        @{ Name = '03b-SMTP-Sign-Ins';         Script = 'Entra\Get-SmtpSignInReport.ps1';         Label = 'SMTP Sign-ins';             RequiredServices = @('Graph'); CheckIds = @(); SkipInQuickScan = $true }
         @{ Name = '04-Admin-Roles';            Script = 'Entra\Get-AdminRoleReport.ps1';           Label = 'Admin Roles';               RequiredServices = @('Graph') }
         @{ Name = '05-Conditional-Access';     Script = 'Entra\Get-ConditionalAccessReport.ps1';   Label = 'Conditional Access';        RequiredServices = @('Graph') }
         @{ Name = '05b-CA-User-Assignments';   Script = 'Entra\Get-CaUserAssignments.ps1';         Label = 'CA User Assignments';       RequiredServices = @('Graph') }

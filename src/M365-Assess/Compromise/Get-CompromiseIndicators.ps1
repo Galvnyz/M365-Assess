@@ -87,6 +87,7 @@ $_scriptDir = if ($MyInvocation.MyCommand.Path) { Split-Path -Parent $MyInvocati
 . (Join-Path -Path $_scriptDir -ChildPath '..\Common\Get-CollectionCoverage.ps1')
 . (Join-Path -Path $_scriptDir -ChildPath '..\Common\PartnerAccess.ps1')
 . (Join-Path -Path $_scriptDir -ChildPath '..\Common\ExchangeActivity.ps1')
+. (Join-Path -Path $_scriptDir -ChildPath 'AuditRoleChange.ps1')
 
 $ctx = Initialize-SecurityConfig
 $settings = $ctx.Settings
@@ -1156,7 +1157,8 @@ if ($Scope -in @('All', 'Directory')) {
     $enDash = [char]0x2013
 
     # ---- IOC-CONSENT-001 ----
-    $highImpactScope = 'Mail\.ReadWrite|Mail\.Read|Mail\.Send|MailboxSettings\.ReadWrite|full_access_as_app|EWS\.AccessAsUser\.All|IMAP\.AccessAsUser\.All|Files\.ReadWrite\.All|Files\.Read\.All|Sites\.FullControl\.All|Sites\.ReadWrite\.All|Sites\.Read\.All|Directory\.ReadWrite\.All|RoleManagement\.ReadWrite\.Directory|Application\.ReadWrite\.All|AppRoleAssignment\.ReadWrite\.All|User\.ReadWrite\.All|Group\.ReadWrite\.All|Policy\.ReadWrite\.ConditionalAccess|Contacts\.Read|Notes\.Read'
+    # AllSites.* are SharePoint's own names for what Graph calls Sites.*.All (#1497).
+    $highImpactScope = '\b(?:Mail\.ReadWrite|Mail\.Read|Mail\.Send|MailboxSettings\.ReadWrite|full_access_as_app|EWS\.AccessAsUser\.All|IMAP\.AccessAsUser\.All|Files\.ReadWrite\.All|Files\.Read\.All|Sites\.FullControl\.All|Sites\.Manage\.All|AllSites\.(?:FullControl|Manage|Write|Read)|Sites\.ReadWrite\.All|Sites\.Read\.All|Directory\.ReadWrite\.All|RoleManagement\.ReadWrite\.Directory|Application\.ReadWrite\.All|AppRoleAssignment\.ReadWrite\.All|User\.ReadWrite\.All|Group\.ReadWrite\.All|Policy\.ReadWrite\.ConditionalAccess|Contacts\.Read(?:Write)?|Notes\.Read(?:Write)?)\b'
     $consentAudit = Get-DirectoryAuditEvent -Since $since -ActivityName @(
         'Consent to application'
         'Add delegated permission grant'
@@ -1260,20 +1262,18 @@ if ($Scope -in @('All', 'Directory')) {
 
     # ---- IOC-ROLEADD-001 ----
     $privilegedRolePattern = '^(Global Administrator|Company Administrator|Privileged Role Administrator|Privileged Authentication Administrator|Security Administrator|Exchange Administrator|SharePoint Administrator|User Administrator|Application Administrator|Cloud Application Administrator|Conditional Access Administrator|Authentication Administrator|Authentication Policy Administrator|Hybrid Identity Administrator|Intune Administrator|Helpdesk Administrator|Password Administrator|Partner Tier2 Support|Directory Synchronization Accounts)$'
-    $roleAudit = Get-DirectoryAuditEvent -Since $since -ActivityName @(
-        'Add member to role'
-        'Add eligible member to role'
-    )
-    $roleHits = foreach ($auditEvent in $roleAudit.Events) {
-        $roleNames = @(Get-AuditModifiedValue -AuditEvent $auditEvent -PropertyName 'Role.DisplayName')
-        if ($roleNames.Count -eq 0) {
+    $roleAudit = Get-DirectoryAuditEvent -Since $since -ActivityName @($roleActivity.Direct + $roleActivity.Pim + $roleActivity.Outside + $roleActivity.Activated)
+    $roleHits = foreach ($change in (Select-AuditRoleChange -AuditEvent @($roleAudit.Events))) {
+        $target = @{}
+        if ($change.MemberName) { $target.TargetText = $change.MemberName }
+        if ($change.RoleNames.Count -eq 0) {
             # Role not identifiable: surface it instead of assuming it is harmless.
-            ConvertTo-AuditIndicator -AuditEvent $auditEvent -Detail 'Member added to a role that could not be identified from the audit event'
+            ConvertTo-AuditIndicator -AuditEvent $change.Event @target -Detail 'Member added to a role that could not be identified from the audit event'
             continue
         }
-        $privileged = @($roleNames | Where-Object { $_ -match $privilegedRolePattern })
+        $privileged = @($change.RoleNames | Where-Object { $_ -match $privilegedRolePattern })
         if ($privileged.Count -gt 0) {
-            ConvertTo-AuditIndicator -AuditEvent $auditEvent -Detail "Added to privileged role: $($privileged -join ', ')"
+            ConvertTo-AuditIndicator -AuditEvent $change.Event @target -Detail (Get-AuditRoleText -Change $change -RoleName $privileged)
         }
     }
     $settingParams = @{
@@ -1288,7 +1288,7 @@ if ($Scope -in @('All', 'Directory')) {
         Remediation        = 'Confirm each assignment with the person who approved it. If unexpected: remove the role assignment, reset the credentials of both the actor and the new member, revoke their sessions, and review everything either account did since the assignment.'
         EvidenceSource     = 'Graph /auditLogs/directoryAudits'
         PermissionRequired = 'AuditLog.Read.All, Directory.Read.All'
-        Limitations        = "$retentionNote Covers direct and eligible assignments to a fixed list of high-privilege roles; role activations through PIM and custom roles are not listed. $cleanResultNote"
+        Limitations        = "$retentionNote Covers direct assignments and assignments through PIM, active and eligible, to a fixed list of high-privilege roles. One assignment is one row. Role activations through PIM and custom roles are not listed. $cleanResultNote"
     }
     Add-IndicatorSetting @settingParams
 

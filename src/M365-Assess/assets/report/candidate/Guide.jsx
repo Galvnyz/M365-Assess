@@ -1,13 +1,14 @@
 // The in-report how-to. It names only the pages this run produced, and lists the
 // rest with what would add them, so a reader never looks for a missing tab.
 const guidePages = {
-  briefing: ['See what to fix first, the pass rates and what was collected.'],
+  briefing: ['See what to fix first, what Microsoft switches off soon, the pass rates and what was collected.'],
   explore: ['Search and filter every check, then open one for its evidence, fix and framework mappings.', 'check results'],
   actions: ['Plan remediation by Now, Next and Later, and record decisions.', 'check results'],
   'conditional-access': ['Compare policy coverage, trace exclusions and simulate a policy change.', 'Conditional Access policy data'],
   sharepoint: ['Investigate broad access and prepare site owner tasks.', 'SharePoint review data'],
   inventory: ['Browse users, groups, devices, mailboxes and apps, and review accounts.', 'the Inventory section'],
   'outside-access': ['See who outside your organization has a way in, and whether it is still used.'],
+  'ai-agents': ['See which AI agents have an identity in your tenant, what they can reach and who is responsible.'],
   'value-opportunity': ['See which features in your licenses are in use, which seats to review and when subscriptions end.', 'the Value Opportunity section, included in -Comprehensive'],
   'secure-score': ['See what Microsoft measures on your devices and in on-premises Active Directory, and where its answer differs from a finding.', 'Secure Score items from Defender for Endpoint or Defender for Identity'],
   compliance: ['Review gaps against CIS, NIST, SOC 2 and other standards, and compare Intune policies with device baselines.', 'framework mappings'],
@@ -46,7 +47,7 @@ function ReportGuide({model, navigate, sections}) {
   const {pages} = sections;
   const listed = Object.entries(pageLabels).filter(([id]) => guidePages[id]);
   const missing = listed.filter(([id]) => !pages[id]);
-  // Outside access is a tab on Inventory, but the menu lists it by name.
+  // Outside access and AI agents are tabs on Inventory, but the menu lists them by name.
   const present = listed.filter(([id]) => pages[id]).flatMap(([view, label]) =>
     [{view, label}, ...tenantItems(sections).filter(item => item.view === view && item.tab)]);
   const steps = guideSteps.filter(step => [step.needs, step.view].every(id => !id || pages[id]));

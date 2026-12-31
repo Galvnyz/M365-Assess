@@ -22,6 +22,11 @@ Describe 'Get-UserInventory' {
                 assignedLicenses = @(); externalUserState = 'PendingAcceptance'
                 signInActivity = $null
             }
+            @{
+                id = 'u-3'; displayName = 'Mia Attacked'; userPrincipalName = 'mia@contoso.com'; userType = 'Member'
+                accountEnabled = $true; createdDateTime = '2022-01-01T00:00:00Z'; assignedLicenses = @()
+                signInActivity = @{ lastSignInDateTime = '2026-12-20T10:00:00Z'; lastNonInteractiveSignInDateTime = $null; lastSuccessfulSignInDateTime = '2026-01-05T10:00:00Z' }
+            }
         )
     }
 
@@ -36,13 +41,13 @@ Describe 'Get-UserInventory' {
         }
 
         It 'Returns one row per account, sorted by display name' {
-            $script:results.Count | Should -Be 2
+            $script:results.Count | Should -Be 3
             $script:results[0].DisplayName | Should -Be 'Amy Guest'
         }
 
         It 'Exposes the review columns' {
             foreach ($prop in 'DisplayName', 'UserPrincipalName', 'UserType', 'AccountEnabled', 'Source', 'CreatedDateTime',
-                'LastSignInDateTime', 'LastNonInteractiveSignIn', 'LastActivityDateTime', 'SignInDataStatus', 'LicenseCount',
+                'LastSignInDateTime', 'LastNonInteractiveSignIn', 'LastActivityDateTime', 'LastAttemptDateTime', 'SignInDataStatus', 'LicenseCount',
                 'Licenses', 'ExternalUserState', 'Department', 'JobTitle', 'LastPasswordChangeDateTime', 'ObjectId') {
                 $script:results[0].PSObject.Properties.Name | Should -Contain $prop
             }
@@ -60,6 +65,13 @@ Describe 'Get-UserInventory' {
             $member.LastActivityDateTime | Should -Be '2024-06-01T10:00:00Z'
             $member.Source | Should -Be 'Synced'
             $member.SignInDataStatus | Should -Be 'Available'
+        }
+
+        It 'Does not take a failed attempt for use' {
+            $attacked = $script:results | Where-Object { $_.ObjectId -eq 'u-3' }
+            $attacked.LastSignInDateTime | Should -Be '2026-12-20T10:00:00Z'
+            $attacked.LastActivityDateTime | Should -Be '2026-01-05T10:00:00Z'
+            $attacked.LastAttemptDateTime | Should -Be '2026-12-20T10:00:00Z'
         }
 
         It 'Leaves sign-in blank for an account that never signed in' {
@@ -82,7 +94,7 @@ Describe 'Get-UserInventory' {
         }
 
         It 'Retries without sign-in data and marks it unavailable' {
-            $script:results.Count | Should -Be 2
+            $script:results.Count | Should -Be 3
             $script:results | ForEach-Object { $_.SignInDataStatus | Should -Be 'Unavailable' }
             ($script:results | Where-Object { $_.ObjectId -eq 'u-1' }).LastActivityDateTime | Should -Be ''
         }

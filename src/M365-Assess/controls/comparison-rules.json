@@ -33,6 +33,15 @@
         "INTUNE-REMOTEVPN-001", "INTUNE-REMOVABLEMEDIA-001", "INTUNE-UPDATE-001", "INTUNE-VPNCONFIG-001",
         "INTUNE-WIFI-001", "SPO-SITE-003"
       ]
+    },
+    {
+      "since": "3.6.0",
+      "checkIds": [
+        "CA-DEVICE-001", "CA-DEVICE-002", "CA-EXCLUSION-001", "CA-FALLBACK-001", "CA-INTUNE-001", "CA-LEGACYAUTH-001",
+        "CA-LOCKOUT-001", "CA-MFA-ADMIN-001", "CA-MFA-ALL-001", "CA-PHISHRES-001", "CA-SIGNIN-FREQ-001", "CA-SIGNIN-FREQ-002",
+        "CA-SIGNINRISK-001", "CA-SIGNINRISK-002", "CA-USERRISK-001", "ENTRA-BREAKGLASS-001", "ENTRA-BREAKGLASS-002",
+        "ENTRA-ENTAPP-004", "ENTRA-HYBRID-002", "ENTRA-STALEADMIN-001", "IOC-CONSENT-001", "IOC-ROLEADD-001", "SPO-ACCESS-001"
+      ]
     }
   ],
   "newChecks": [
@@ -40,6 +49,10 @@
       "$comment": "Checks that this version added and that are not in CheckID. The registry version is the same on both sides, so without this list the first comparison calls them new in the tenant.",
       "since": "3.5.0",
       "checkIds": ["DEFENDER-ALERTS-001", "DEFENDER-ALERTS-002"]
+    },
+    {
+      "since": "3.6.0",
+      "checkIds": ["CA-AGENTRISK-001", "CA-INSIDERRISK-001", "EXO-EWS-001", "EXO-SMTPAUTH-001"]
     }
   ],
   "logWindowChecks": {
@@ -53,6 +66,7 @@
     "$comment": "Text that moves from day to day while the setting stays the same. It is left out of the comparison and still shown in the report. A checkId of * applies to every check.",
     "patterns": [
       { "checkId": "*", "pattern": "\\b\\d+ days? ago\\b" },
+      { "checkId": "*", "pattern": ", attempts without success until \\d{4}-\\d{2}-\\d{2}" },
       { "checkId": "*", "pattern": "\\bexamined (\\d+) of \\1\\b" },
       { "checkId": "DEFENDER-SECUREMON-001", "pattern": "^Score: .*$" },
       { "checkId": "DEFENDER-VULNSCAN-001", "pattern": "Secure Score date: [^,]+" },

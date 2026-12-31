@@ -330,6 +330,36 @@ Describe 'Critical exposure admin checks when lookups fail (#1048)' {
         }
     }
 
+    Context 'someone tries to sign in to an admin account that nobody uses' {
+        BeforeAll {
+            Mock Get-MgDirectoryRole { @([PSCustomObject]@{ Id = 'ga-role-id'; DisplayName = 'Global Administrator' }) }
+            Mock Get-MgDirectoryRoleMemberAsUser {
+                @(
+                    [PSCustomObject]@{ Id = 'user-1'; DisplayName = 'Admin One'; UserPrincipalName = 'admin1@contoso.com'; OnPremisesSyncEnabled = $false }
+                    [PSCustomObject]@{ Id = 'user-2'; DisplayName = 'Admin Two'; UserPrincipalName = 'admin2@contoso.com'; OnPremisesSyncEnabled = $false }
+                )
+            }
+            Mock Invoke-MgGraphRequest {
+                param($Method, $Uri)
+                if ($Uri -like '*/users?*signInActivity*') {
+                    $yesterday = [datetime]::UtcNow.AddDays(-1).ToString('o')
+                    return @{ value = @(
+                            @{ id = 'user-1'; signInActivity = @{ lastSignInDateTime = $yesterday; lastSuccessfulSignInDateTime = $null } }
+                            @{ id = 'user-2'; signInActivity = @{ lastSignInDateTime = '2025-01-01T00:00:00Z'; lastSuccessfulSignInDateTime = $yesterday } }
+                        ) }
+                }
+                @{ value = @() }
+            }
+            . "$PSScriptRoot/../../src/M365-Assess/Security/Get-StrykerIncidentReadiness.ps1"
+            $script:attackedRow = Get-AdminCheckRow -Settings $settings -CheckId 'ENTRA-STALEADMIN-001'
+        }
+
+        It 'counts only the successful sign-in as use' {
+            $script:attackedRow.Status | Should -Be 'Fail'
+            $script:attackedRow.CurrentValue | Should -Match '^1 stale admin\(s\): Admin One \(admin1@contoso\.com\) - No successful sign-in since December 2023, attempts without success until \d{4}-\d\d-\d\d$'
+        }
+    }
+
     Context 'sign-in activity cannot be read for the admins' {
         BeforeAll {
             Mock Get-MgDirectoryRole { @([PSCustomObject]@{ Id = 'ga-role-id'; DisplayName = 'Global Administrator' }) }

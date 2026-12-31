@@ -158,6 +158,17 @@ The **Reach** column tags what makes an account matter: its admin role, **Passwo
 
 **Inventory → Enterprise apps** shows the highest access of each app in words, with the permission behind it. Colors go from red (could take over the tenant or lock everyone out) to orange (can change everyone's mail, chats or files, or send mail as anyone) and yellow (can read them), and each color has a label. Select an app to see every permission by level and what each dangerous one allows. The levels follow `controls/tier0-permissions.json`. Exchange can limit an app to some mailboxes. The report does not read that limit, so it shows the permission as granted. The findings about app permissions use the same colors and words.
 
+### See which AI agents have access
+
+Agents made with Copilot Studio, Azure AI Foundry and other tools can have their own identity in Entra ID. **Tenant → AI agents** lists them when the tenant has any. Each row shows what the agent can reach, who is responsible, the blueprint it is made from, when it was created, its last recorded sign-in and whether it is turned on. The tiles count the agents that need a look:
+
+- **No person responsible**: no sponsor, and no owner who is a person. Microsoft requires at least one sponsor for each agent. An app that owns an agent does not count.
+- **High access**: the agent holds an admin role or a strong app permission, or its blueprint holds one. An agent can inherit what its blueprint holds, and the report does not read whether it does.
+- **Blueprint from outside**: another organization publishes the template of the agent.
+- **Created in the last 30 days** and **Last sign-in over 90 days ago**. An agent without a recorded sign-in is not counted as unused, because a missing record is not proof.
+
+The list needs no permission beyond the ones that the app inventory already has. The columns are in `06b-Enterprise-Apps.csv` and start with `Agent`. What a Copilot Studio agent says or does is not in this report.
+
 ### See who outside has access
 
 **Inventory → Outside access** answers who outside the organization has a way in, and whether a former provider is really gone. It has one row per outside party, grouped by mail domain or by the publisher's tenant, and joins every way in that the run found:
@@ -247,6 +258,8 @@ Configuration checks, exposures and potential signs of compromise share one rank
 **Potential signs of compromise** groups the flagged [compromise hunt](COMPROMISE-HUNT.md) checks. They are leads to confirm, not proof, and rank by severity like any other group. They stay out of the scores, the open check counts and the action plan. **Review indicators** opens the events behind them.
 
 **Where to start** lists three groups. When more than three groups are critical, it grows to four or five. **Also found** opens any exposure, email record group or potential sign of compromise that ranked lower. Those rows have no number because other topics can rank between them. The executive summary names those topics in one line. Email records are grouped across timings, so a group may include **Next** or **Later** checks outside the chart. Expand a group and select **Plan these checks** to work on just that group. **Show full plan** clears the selection. The critical checks below the groups count only open checks in the featured lane.
+
+**Coming up**, below that list, shows what Microsoft switches off soon and what it affects in this tenant, such as apps that use Exchange Web Services and devices that send mail with only a password. An entry appears when a check found something, or could not read it. The dates change no score and no ranking. The day under **Date checked** says when the date was last compared with Microsoft's announcement, so for an older report look at the announcement too.
 
 **How was this ranked?** explains the ranking. The report compares the highest severity in each group. At that severity, a measured failure or warning takes precedence over manual review alone. It then considers, in order, a measured check on the critical exposure list, the number of distinct failed or warning checks and exposures, Tier 0 app permissions, and a failure before a warning. Repeated observations of one base check count once. A stable group ID resolves exact ties. Email records follow the same order, whatever their timing in the action plan.
 

@@ -590,6 +590,7 @@ Describe 'Get-EntAppSecurityConfig - outside apps that can read everyone''s mail
                         1..18 | ForEach-Object { @{ clientId = 'sp-backup'; consentType = 'Principal'; principalId = "user-$_"; scope = 'openid Mail.ReadWrite' } }
                         @{ clientId = 'sp-basic'; consentType = 'AllPrincipals'; principalId = $null; scope = 'Files.ReadWrite.All Mail.ReadWrite' }
                         @{ clientId = 'sp-basic'; consentType = 'Principal'; principalId = 'user-1'; scope = 'Mail.ReadWrite' }
+                        @{ clientId = 'sp-archive'; consentType = 'AllPrincipals'; principalId = $null; scope = 'AllSites.FullControl AllSites.Read' }
                     ) }
                 }
                 '*/policies/defaultAppManagementPolicy' { return @{ isEnabled = $false } }
@@ -605,7 +606,7 @@ Describe 'Get-EntAppSecurityConfig - outside apps that can read everyone''s mail
 
     It 'should list an app that 18 people consented to once, with the number of users (#1453)' {
         $script:delegated.Status | Should -Be 'Fail'
-        $script:delegated.CurrentValue | Should -Match '^2 app\(s\): '
+        $script:delegated.CurrentValue | Should -Match '^3 app\(s\): '
         $script:delegated.CurrentValue | Should -Match 'Backup Vendor: Mail\.ReadWrite \(18 users consented\)'
         ([regex]::Matches($script:delegated.CurrentValue, 'Backup Vendor')).Count | Should -Be 1
     }
@@ -613,6 +614,11 @@ Describe 'Get-EntAppSecurityConfig - outside apps that can read everyone''s mail
     It 'should say when an administrator consented for everyone (#1453)' {
         $script:delegated.CurrentValue | Should -Match 'Signature Vendor: Files\.ReadWrite\.All \(consented for everyone\)'
         $script:delegated.CurrentValue | Should -Match 'Signature Vendor: Mail\.ReadWrite \(consented for everyone, 1 user consented\)'
+    }
+
+    It 'should know the names that SharePoint uses itself (#1497)' {
+        $script:delegated.CurrentValue | Should -Match 'Archive Vendor: AllSites\.FullControl \(consented for everyone\)'
+        $script:delegated.CurrentValue | Should -Not -Match 'AllSites\.Read'
     }
 
     It 'should list only the outside apps that can read everything, with their last sign-in' {

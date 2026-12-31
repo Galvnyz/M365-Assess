@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {test} from 'node:test';
 import {transformFileSync} from '@babel/core';
 import {JSDOM} from 'jsdom';
 import {fixture, candidate} from './parity/candidate.mjs';
 
-const modules = ['Model','Evidence','Explore','../06-PostureRules','Assessment','Inventory','ExposureDevices','Exposures','BriefPriorities','Briefing','Delivery','Print','ClientSummary'].map(file =>
+const modules = ['Model','Evidence','Explore','../06-PostureRules','Assessment','Inventory','ExposureDevices','Exposures','BriefPriorities','ComingUp','Briefing','Delivery','Print','ClientSummary'].map(file =>
   transformFileSync('src/M365-Assess/assets/report/candidate/'+file+'.jsx').code);
-const {ReportModel,ReportDelivery,ReportExplore,technicalReport,clientSummary} = new Function('reportViews','appearance',
-  [...modules,'return { ReportModel,ReportDelivery,ReportExplore,technicalReport,clientSummary };'].join('\n'))({},{defaults:{mode:'dark',density:'comfort'}});
+const {ReportModel,ReportDelivery,ReportExplore,technicalReport,clientSummary} = new Function('reportViews','appearance','microsoftDeadlines',
+  [...modules,'return { ReportModel,ReportDelivery,ReportExplore,technicalReport,clientSummary };'].join('\n'))({},{defaults:{mode:'dark',density:'comfort'}},
+  JSON.parse(fs.readFileSync('src/M365-Assess/controls/microsoft-deadlines.json','utf8')));
 
 test('O02 O01 active plan and original roadmap use the same effective lanes and distinct columns', () => {
   const data = fixture();

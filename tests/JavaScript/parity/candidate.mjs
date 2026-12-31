@@ -30,7 +30,7 @@ export async function candidate(t, data = fixture(), hash = '', overrides = null
   win.matchMedia = () => ({matches:false,addEventListener(){},removeEventListener(){}});
   win.HTMLElement.prototype.scrollIntoView = () => {};
   for (const source of scripts.slice(0,-1)) win.eval(source);
-  win.eval(scripts.at(-1) + '\nwindow.fixtureAPI = {ReportModel, ReportBriefing, ReportPlan, reportViews};');
+  win.eval(scripts.at(-1) + '\nwindow.fixtureAPI = {ReportModel, ReportBriefing, ReportComingUp, ReportPlan, reportViews};');
   await wait(() => get('main'));
   const button = label => [...doc.querySelectorAll('button')].find(b => b.textContent.includes(label));
   return {win,doc,get,wait,button,...win.fixtureAPI};

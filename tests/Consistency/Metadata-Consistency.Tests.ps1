@@ -161,7 +161,31 @@ Describe 'Metadata Consistency' {
         }
     }
 
+    Context 'Workflow scripts' {
+        It 'Should read event values from the environment, never from an expression inside a script' {
+            $found = foreach ($file in Get-ChildItem -Path "$projectRoot/.github/workflows" -Filter '*.yml') {
+                $indent = -1
+                foreach ($line in Get-Content -Path $file.FullName) {
+                    $depth = $line.Length - $line.TrimStart().Length
+                    if ($indent -ge 0 -and $line.Trim() -and $depth -le $indent) { $indent = -1 }
+                    if ($line -match '^\s*(?:- )?run:') { $indent = $depth }
+                    if ($indent -ge 0 -and $line -match '\$\{\{[^}]*(?:github\.event\.|github\.head_ref|inputs\.)') { "$($file.Name): $($line.Trim())" }
+                }
+            }
+            $found | Should -BeNullOrEmpty
+        }
+    }
+
     Context 'Version consistency' {
+        It 'Should have SECURITY.md support the major version of the manifest, with links that work' {
+            $security = Get-Content -Path "$projectRoot/SECURITY.md" -Raw
+            $major    = ([version]$manifest.ModuleVersion).Major
+            $security | Should -Match "Latest $major\.x release \| Yes" -Because 'the supported version was wrong for two major versions (#1489)'
+            foreach ($link in [regex]::Matches($security, '\]\((?!https?:|#)([^)#]+)')) {
+                Join-Path $projectRoot $link.Groups[1].Value | Should -Exist
+            }
+        }
+
         It 'Should have README badge matching manifest version' {
             $readme  = Get-Content -Path "$projectRoot/README.md" -Raw
             $version = $manifest.ModuleVersion

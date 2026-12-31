@@ -75,7 +75,8 @@ const ReportAccounts = (() => {
       const upn = lower(row.UserPrincipalName);
       const m = mfa.get(upn)?.[0];
       const assigned = [...new Set([...(roles.get('id:' + lower(row.ObjectId)) || []), ...(roles.get('upn:' + upn) || [])])].filter(Boolean).sort();
-      const last = ReportInventory.time(row.LastActivityDateTime);
+      const use = ReportInventory.used(row), last = use.at;
+      const attempt = ReportInventory.time(row.LastAttemptDateTime);
       const created = ReportInventory.time(row.CreatedDateTime);
       const known = !/^unavailable$/i.test(row.SignInDataStatus);
       return Object.assign(row, {
@@ -83,6 +84,9 @@ const ReportAccounts = (() => {
         $enabled: ReportInventory.yes(row.AccountEnabled),
         $known: known,
         $last: last,
+        $use: use,
+        // A later attempt that failed can be someone else trying to get in.
+        $failed: attempt != null && (last == null || attempt - last > ReportInventory.day) ? row.LastAttemptDateTime : '',
         $idle: last == null ? null : Math.max(0, Math.floor((asOf - last) / ReportInventory.day)),
         $age: created == null ? null : Math.max(0, Math.floor((asOf - created) / ReportInventory.day)),
         $mfa: !mfaKnown ? 'Not loaded' : !m ? 'No record' :
@@ -106,10 +110,10 @@ const ReportAccounts = (() => {
     const older = (r, n) => r.$age == null || r.$age > n;
     return [
       ...accountTiers.map(t => ['idle' + t.days, 'No sign-in ' + t.label, r => r.$tier === t,
-        'Enabled account whose latest interactive or non-interactive sign-in was ' + t.label.replace('+', ' or more') + ' before collection.',
+        'Enabled account whose latest successful sign-in, interactive or not, was ' + t.label.replace('+', ' or more') + ' before collection.',
         t.days >= days, t.level]),
       ['never', 'Never signed in', r => !!r.$tier?.never,
-        'Enabled account created more than 30 days before collection with no recorded sign-in.', true, 'high'],
+        'Enabled account created more than 30 days before collection with no successful sign-in recorded.', true, 'high'],
       ['adminNoMfa', 'Admin without MFA', r => r.$roles.length > 0 && r.$mfa === 'Not registered',
         'Account with a directory role and no registered MFA method.', true, 'critical'],
       ['disabledAdmin', 'Disabled with admin roles', r => !r.$enabled && r.$roles.length > 0,
@@ -158,6 +162,7 @@ function AccountReach({row, navigate}) {
     ['Admin roles', row.$roles.length > 0 && list(row.$roles)],
     ['Opens mailboxes', access?.opens.size > 0 && boxes(access.opens), access && link('mailbox-access', access.rows, 'Mailbox access of')],
     ['Sends from mailboxes', access?.sends.size > 0 && boxes(access.sends), !access?.opens.size && access && link('mailbox-access', access.rows, 'Mailbox access of')],
+    ['Uses shared mailboxes', access?.shared.size > 0 && boxes(access.shared), !access?.opens.size && !access?.sends.size && access && link('mailbox-access', access.rows, 'Mailbox access of')],
     ['Forwards mail', forwards.length > 0 && list([...new Set(forwards.map(f => (f.kind === 'rule' ? "Rule '" + f.rule + "' to " : 'To ') + f.to + (f.personal ? ' (personal mail)' : '')))])],
     ['Manages groups', groups.length > 0 && list(groups.map(g => g.DisplayName)), link('groups', groups, 'Groups managed by')],
     ['Owns teams', teams.length > 0 && list(teams.map(t => t.DisplayName)), link('teams', teams, 'Teams owned by')],
@@ -186,7 +191,8 @@ function AccountDetail({row, reviews, save, flags, navigate}) {
       'MFA': row.$mfa + (m?.MfaStrength ? ' · ' + m.MfaStrength : ''),
       'Registered methods': m?.MethodsRegistered,
       'Default method': m?.DefaultMfaMethod,
-      'Days since sign-in': row.$idle ?? (row.$known ? 'Never' : 'Unavailable'),
+      'Days since sign-in': row.$use.before ? 'No success since December 2023' : row.$idle ?? (row.$known ? 'Never' : 'Unavailable'),
+      'Last failed attempt': row.$failed ? ReportInventory.date(row.$failed) : undefined,
     }}/>
     <form className="inv-note" onSubmit={e => { e.preventDefault(); save(row, {decision:item.decision || '', note}); }}>
       <label>Review note<textarea value={note} maxLength={1000} rows={2} onChange={e => setNote(e.target.value)}
@@ -233,14 +239,15 @@ function InventoryAccounts({model, route, navigate, set, overrides, updateWork, 
       render:r => r.$tier ? <span className="inv-tier" data-level={r.$tier.level}>{r.$tier.never ? 'Never signed in' : r.$tier.label}</span> :
         <span className="muted">{!r.$enabled ? 'Disabled' : !r.$known ? 'Unknown' : r.$idle == null ? 'New account' : 'Active'}</span>},
     {key:'$state', label:'State', value:r => r.$enabled ? 'Enabled' : 'Disabled'},
-    {key:'$last', label:'Last sign-in', type:'date', value:r => r.$last != null ? r.LastActivityDateTime : r.$known ? 'Never' : 'Unavailable'},
-    {key:'LastSignInDateTime', label:'Last interactive sign-in', type:'date', hidden:true,
+    {key:'$last', label:'Last sign-in', type:'date', value:r => r.$last != null ? r.$use.text : r.$known ? 'Never' : 'Unavailable', sortValue:r => r.$last == null ? '' : new Date(r.$last).toISOString()},
+    {key:'LastSignInDateTime', label:'Last interactive attempt', type:'date', hidden:true,
       render:r => {
         const at = ReportInventory.time(r.LastSignInDateTime);
         if (at == null) return r.$known ? 'None recorded' : 'Unavailable';
         const ago = Math.max(0, Math.floor((ReportInventory.asOf(model) - at) / ReportInventory.day));
         return ReportInventory.date(r.LastSignInDateTime) + ' (' + ago + (ago === 1 ? ' day' : ' days') + ' earlier)';
       }},
+    {key:'$failed', label:'Last failed attempt', type:'date', hidden:true, value:r => r.$failed},
     {key:'$idle', label:'Days idle', type:'number', value:r => r.$idle == null ? '' : String(r.$idle)},
     {key:'$mfa', label:'MFA', value:r => r.$mfa},
     {key:'$roles', label:'Admin roles', value:r => r.$roles},

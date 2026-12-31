@@ -19,6 +19,8 @@ Describe 'Test-ModuleCompatibility' {
                 param(
                     [string]$Name,
                     [string]$RequiredVersion,
+                    [string]$MinimumVersion,
+                    [string]$MaximumVersion,
                     [string]$Scope,
                     [switch]$Force
                 )
@@ -157,6 +159,25 @@ Describe 'Test-ModuleCompatibility' {
                 $Message -match 'Install-Module -Name ExchangeOnlineManagement -RequiredVersion 3\.10\.1' -and
                 $Message -notmatch 'Uninstall-Module'
             }
+        }
+    }
+
+    Context 'the versions that a repair installs' {
+        BeforeAll {
+            Mock Install-Module { }
+        }
+
+        It 'installs <Name> with <Parameter> <Version>' -ForEach @(
+            @{ Name = 'Microsoft.Graph.Authentication'; Parameter = 'MaximumVersion'; Version = '2.999.999' }
+            @{ Name = 'ExchangeOnlineManagement'; Parameter = 'RequiredVersion'; Version = '3.10.1' }
+            @{ Name = 'MicrosoftPowerBIMgmt'; Parameter = 'MaximumVersion'; Version = '1.999.999' }
+            @{ Name = 'MicrosoftTeams'; Parameter = 'MaximumVersion'; Version = '7.999.999' }
+            @{ Name = 'ImportExcel'; Parameter = 'RequiredVersion'; Version = '7.8.10' }
+        ) {
+            $action = New-ModuleRepair -Module $Name -Severity Recommended -Description 'x'
+            $action.InstallCmd | Should -Match "-$Parameter $([regex]::Escape($Version)) "
+            Install-RepairModule -Action $action
+            Should -Invoke Install-Module -Times 1 -Exactly -ParameterFilter { $Name -eq $action.Module -and $PesterBoundParameters[$Parameter] -eq $Version -and $Scope -eq 'CurrentUser' }
         }
     }
 

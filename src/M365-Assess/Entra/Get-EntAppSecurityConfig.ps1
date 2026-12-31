@@ -91,6 +91,13 @@ $dangerousDelegatedPermissions = @(
     'Files.ReadWrite.All'
     'User.ReadWrite.All'
     'AppRoleAssignment.ReadWrite.All'
+    # Every SharePoint site, by the names of Graph and of SharePoint itself (#1497)
+    'Sites.FullControl.All'
+    'Sites.Manage.All'
+    'Sites.ReadWrite.All'
+    'AllSites.FullControl'
+    'AllSites.Manage'
+    'AllSites.Write'
 )
 
 # ------------------------------------------------------------------
@@ -268,7 +275,8 @@ try {
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     Write-Verbose "Fetching service principals..."
     $spUri = '/v1.0/servicePrincipals?$select=id,appId,displayName,appOwnerOrganizationId,servicePrincipalType,keyCredentials,passwordCredentials,accountEnabled&$top=999'
-    $spResponse = Invoke-SafeGraphRequest -ExpectCollection -Uri $spUri
+    # Graph returns 100 of them per page, and AI agents can add thousands.
+    $spResponse = Invoke-SafeGraphRequest -ExpectCollection -MaxPages 1000 -Uri $spUri
     $allServicePrincipals = @(if ($spResponse -and $spResponse['value']) { @($spResponse['value']) } else { @() })
     $sw.Stop()
     Write-Verbose "Fetched $($allServicePrincipals.Count) service principals in $($sw.Elapsed.TotalSeconds.ToString('F1'))s"

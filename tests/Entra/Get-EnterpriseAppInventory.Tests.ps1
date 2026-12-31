@@ -31,6 +31,17 @@ Describe 'Get-EnterpriseAppInventory' {
             )
             'exo-sp/appRoleAssignedTo'      = @(@{ principalId = 'sp-backup'; appRoleId = 'x-full'; createdDateTime = '2022-06-01T00:00:00Z' })
             'spo-sp/appRoleAssignedTo'      = @(@{ principalId = 'sp-home'; appRoleId = 's-user'; createdDateTime = '2022-06-01T00:00:00Z' })
+            'agentIdentity?$select=id,agentIdentityBlueprintId,createdByAppId,disabledByMicrosoftStatus&$expand=owners' = @(
+                @{ id = 'sp-agent'; agentIdentityBlueprintId = 'app-vendor'; createdByAppId = 'app-ms'; disabledByMicrosoftStatus = $null; owners = @(
+                        @{ '@odata.type' = '#microsoft.graph.user'; id = 'u-1'; displayName = 'Ana'; userPrincipalName = 'ana@contoso.com' }
+                        @{ '@odata.type' = '#microsoft.graph.servicePrincipal'; id = 'sp-own'; displayName = 'Automation' }) }
+                @{ id = 'sp-agent2'; agentIdentityBlueprintId = 'gone-blueprint'; createdByAppId = $null; disabledByMicrosoftStatus = 'DisabledDueToViolationOfServicesAgreement'; owners = @() }
+            )
+            'agentIdentity?$select=id,agentIdentityBlueprintId,createdByAppId,disabledByMicrosoftStatus&$expand=sponsors' = @(
+                @{ id = 'sp-agent'; agentIdentityBlueprintId = 'app-vendor'; createdByAppId = 'app-ms'; disabledByMicrosoftStatus = $null; sponsors = @(
+                        @{ '@odata.type' = '#microsoft.graph.group'; id = 'g-1'; displayName = 'Sales leads' }) }
+                @{ id = 'sp-agent2'; agentIdentityBlueprintId = 'gone-blueprint'; createdByAppId = $null; disabledByMicrosoftStatus = 'DisabledDueToViolationOfServicesAgreement'; sponsors = @() }
+            )
             '/v1.0/servicePrincipals?$select' = @(
                 @{ id = 'sp-vendor'; appId = 'app-vendor'; displayName = 'Vendor Mailer'; appOwnerOrganizationId = $script:vendor; servicePrincipalType = 'Application'; accountEnabled = $true; createdDateTime = '2023-11-02T08:29:00Z'; verifiedPublisher = @{ displayName = 'Vendor Inc.' }; homepage = 'https://www.vendor.example/start'; replyUrls = @('https://login.vendor.co.uk/callback', 'https://vendor.azurewebsites.net/', 'http://localhost:8080', 'urn:ietf:wg:oauth:2.0:oob', 'https://10.0.0.4/', 'https://app.vendor.example/') }
                 @{ id = 'sp-backup'; appId = 'app-backup'; displayName = 'Backup'; appOwnerOrganizationId = $script:vendor; servicePrincipalType = 'Application'; accountEnabled = $false; createdDateTime = '2022-06-01T00:00:00Z'; verifiedPublisher = @{ displayName = $null } }
@@ -42,6 +53,7 @@ Describe 'Get-EnterpriseAppInventory' {
                 @{ id = 'sp-home'; appId = 'app-home'; displayName = 'Hobby tool'; appOwnerOrganizationId = '9188040d-6c67-4c5b-b112-36a304b66dad'; servicePrincipalType = 'Application'; accountEnabled = $true; homepage = 'https://hobby.example' }
                 @{ id = 'sp-mi'; appId = 'app-mi'; displayName = 'Function app'; servicePrincipalType = 'ManagedIdentity'; accountEnabled = $true }
                 @{ id = 'sp-agent'; appId = 'app-agent'; displayName = 'Helper agent'; servicePrincipalType = 'ServiceIdentity'; accountEnabled = $true }
+                @{ id = 'sp-agent2'; appId = 'app-agent2'; displayName = 'Old agent'; servicePrincipalType = 'ServiceIdentity'; accountEnabled = $false }
             )
             '/v1.0/organization'            = @(@{ id = $script:tenant })
             'servicePrincipalSignInActivities' = @(@{ appId = 'app-vendor'; lastSignInActivity = @{ lastSignInDateTime = '2026-12-01T12:00:00Z' } })
@@ -97,7 +109,7 @@ Describe 'Get-EnterpriseAppInventory' {
         BeforeAll { $script:apps = Invoke-Collector }
 
         It 'Writes one row per app without a warning' {
-            $script:apps.Count | Should -Be 10
+            $script:apps.Count | Should -Be 11
             $script:warnings | Should -BeNullOrEmpty
         }
 
@@ -162,6 +174,7 @@ Describe 'Get-EnterpriseAppInventory' {
         It 'Separates consent for everyone from consent by single users' {
             $script:apps['app-sso'].DelegatedPermissions | Should -Be 'openid; User.Read'
             $script:apps['app-sso'].UserConsents | Should -Be 2
+            $script:apps['app-sso'].UserConsentPermissions | Should -Be 'Mail.Read'
         }
 
         It 'Lists directory roles by name' {
@@ -177,6 +190,32 @@ Describe 'Get-EnterpriseAppInventory' {
             $script:apps['app-backup'].SignInDataStatus | Should -Be 'Available'
         }
 
+        It 'Says where an AI agent comes from and who is responsible for it (#1484)' {
+            $agent = $script:apps['app-agent']
+            $agent.AgentBlueprint | Should -Be 'Vendor Mailer'
+            $agent.AgentBlueprintOrigin | Should -Be 'Outside publisher'
+            $agent.AgentBlueprintAccess | Should -Be 'Mail.Send; User.Read.All' -Because 'an agent can inherit what its blueprint holds'
+            $agent.ApplicationPermissions | Should -BeNullOrEmpty -Because 'the agent itself was given nothing'
+            $agent.AgentCreatedBy | Should -Be 'Teams'
+            $agent.AgentOwners | Should -Be 'ana@contoso.com; Automation (app)'
+            $agent.AgentSponsors | Should -Be 'Sales leads (group)'
+            $agent.AgentDataStatus | Should -Be 'Available'
+        }
+
+        It 'Keeps the ID of a blueprint that is not in the tenant' {
+            $agent = $script:apps['app-agent2']
+            $agent.AgentBlueprint | Should -Be 'gone-blueprint'
+            $agent.AgentBlueprintOrigin | Should -BeNullOrEmpty
+            $agent.AgentCreatedBy | Should -BeNullOrEmpty
+            $agent.AgentOwners | Should -BeNullOrEmpty
+            $agent.AgentMicrosoftStatus | Should -Be 'DisabledDueToViolationOfServicesAgreement'
+        }
+
+        It 'Leaves the agent columns blank for other apps' {
+            $script:apps['app-vendor'].AgentBlueprint | Should -BeNullOrEmpty
+            $script:apps['app-vendor'].AgentDataStatus | Should -BeNullOrEmpty
+        }
+
         It 'Marks the app this assessment signs in with' {
             $script:apps['app-own'].IsAssessmentApp | Should -BeTrue
             $script:apps['app-vendor'].IsAssessmentApp | Should -BeFalse
@@ -186,7 +225,7 @@ Describe 'Get-EnterpriseAppInventory' {
     Context 'when a source is not readable' {
         It 'Keeps the inventory when Graph refuses the created date' {
             $apps = Invoke-Collector -Deny 'createdDateTime'
-            $apps.Count | Should -Be 10
+            $apps.Count | Should -Be 11
             $apps['app-vendor'].CreatedDateTime | Should -BeNullOrEmpty
             $script:warnings | Should -BeNullOrEmpty -Because 'the property is not in the Graph reference, so losing it is not a collection problem'
         }
@@ -197,6 +236,28 @@ Describe 'Get-EnterpriseAppInventory' {
             $apps['app-vendor'].PublisherName | Should -BeNullOrEmpty
             $apps['app-vendor'].Origin | Should -Be 'Outside publisher'
             $script:warnings | Should -BeNullOrEmpty -Because 'every row still carries the publisher tenant ID'
+        }
+
+        It 'Keeps the agents and warns once when their owners are not readable' {
+            $apps = Invoke-Collector -Deny 'agentIdentity'
+            $apps['app-agent'].Origin | Should -Be 'Agent identity'
+            $apps['app-agent'].AgentDataStatus | Should -Be 'Unavailable'
+            @($script:warnings).Count | Should -Be 1
+            $script:warnings | Should -Match 'Could not read who is responsible for the AI agents'
+        }
+
+        It 'Does not call "no sponsor" when only the sponsors are not readable' {
+            $apps = Invoke-Collector -Deny 'expand=sponsors'
+            $apps['app-agent'].AgentBlueprint | Should -Be 'Vendor Mailer'
+            $apps['app-agent'].AgentDataStatus | Should -Be 'Unavailable'
+        }
+
+        It 'Does not ask for agents in a tenant without them' {
+            $saved = $script:pages['/v1.0/servicePrincipals?$select']
+            $script:pages['/v1.0/servicePrincipals?$select'] = @($saved | Where-Object { $_.servicePrincipalType -ne 'ServiceIdentity' })
+            try { $null = Invoke-Collector }
+            finally { $script:pages['/v1.0/servicePrincipals?$select'] = $saved }
+            @($script:uris | Where-Object { $_ -like '*agentIdentity*' }).Count | Should -Be 0
         }
 
         It 'Leaves the permission tier blank instead of None' {

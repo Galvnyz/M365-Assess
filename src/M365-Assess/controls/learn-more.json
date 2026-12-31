@@ -35,6 +35,10 @@
     "POWERBI-AUTH-003":      "https://learn.microsoft.com/en-us/power-bi/enterprise/service-admin-portal-integration",
     "SPO-AUTH-001":          "https://learn.microsoft.com/en-us/sharepoint/control-access-from-unmanaged-devices",
     "CA-LOCKOUT-001":        "https://learn.microsoft.com/en-us/entra/identity/role-based-access-control/security-emergency-access",
+    "CA-INSIDERRISK-001":    "https://learn.microsoft.com/en-us/entra/identity/conditional-access/policy-risk-based-insider-block",
+    "CA-AGENTRISK-001":      "https://learn.microsoft.com/en-us/entra/identity/conditional-access/policy-agent-block-high-risk",
+    "EXO-EWS-001":           "https://learn.microsoft.com/en-us/exchange/client-developer/exchange-web-services/how-to-control-access-to-ews-in-exchange",
+    "EXO-SMTPAUTH-001":      "https://learn.microsoft.com/en-us/exchange/clients-and-mobile-in-exchange-online/authenticated-client-smtp-submission",
     "EXO-GROUPSENDER-001":   "https://learn.microsoft.com/en-us/exchange/recipients-in-exchange-online/manage-distribution-groups/manage-distribution-groups",
     "INTUNE-OSBUILD-001":    "https://learn.microsoft.com/en-us/windows/release-health/supported-versions-windows-client",
     "EXO-PERSONALMAIL-001":  "https://learn.microsoft.com/en-us/defender-office-365/outbound-spam-policies-external-email-forwarding"

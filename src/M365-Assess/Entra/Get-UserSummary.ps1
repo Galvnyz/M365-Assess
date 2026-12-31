@@ -36,6 +36,7 @@ param(
     [string]$OutputPath
 )
 . (Join-Path -Path $PSScriptRoot -ChildPath '../Common/Invoke-SafeGraphRequest.ps1')
+. (Join-Path -Path $PSScriptRoot -ChildPath '../Common/AccountUse.ps1')
 
 
 $ErrorActionPreference = 'Stop'
@@ -101,7 +102,7 @@ $signedInCount = if ($fallback) { $null } else { 0 }
 $neverSignedInCount = $null
 $staleMemberCount = $null
 
-$staleThreshold = (Get-Date).AddDays(-90)
+$staleThreshold = [datetime]::UtcNow.AddDays(-90)
 
 foreach ($user in $allUsers) {
     if ($user.assignedLicenses -and @($user.assignedLicenses).Count -gt 0) {
@@ -125,19 +126,16 @@ foreach ($user in $allUsers) {
 
     # Sign-in activity (available only with AuditLog.Read.All + AAD Premium)
     if (-not $fallback) {
-        $lastSignIn = $user.signInActivity?.lastSignInDateTime
-        if ($lastSignIn) {
-            $signedInCount++
-        }
-        else {
-            if ($null -eq $neverSignedInCount) { $neverSignedInCount = 0 }
-            $neverSignedInCount++
-        }
+        $use = Get-AccountUse -SignInActivity $user.signInActivity
+        if ($null -eq $neverSignedInCount) { $neverSignedInCount = 0 }
+        if ($use.LastUse) { $signedInCount++ }
+        # With only failed attempts since December 2023, older use is not known.
+        elseif (-not $use.AttemptsOnly) { $neverSignedInCount++ }
 
         # Stale member: enabled member account with no sign-in in 90 days (or never)
         if ($user.accountEnabled -eq $true -and $user.userType -ne 'Guest') {
             if ($null -eq $staleMemberCount) { $staleMemberCount = 0 }
-            if (-not $lastSignIn -or [datetime]$lastSignIn -lt $staleThreshold) {
+            if (-not $use.LastUse -or $use.LastUse -lt $staleThreshold) {
                 $staleMemberCount++
             }
         }
@@ -151,7 +149,7 @@ $report = @([PSCustomObject]@{
     DisabledUsers    = $disabledCount
     SyncedFromOnPrem = $syncedCount
     CloudOnly        = $cloudOnlyCount
-    # Users with a recorded sign-in. Previously exported as "WithMFA", which this
+    # Users with a successful sign-in. Previously exported as "WithMFA", which this
     # count never measured; MFA registration is in 03-MFA-Report.csv (#1071).
     # Empty when sign-in activity is unavailable, like NeverSignedIn.
     SignedIn         = $signedInCount

@@ -3,7 +3,8 @@
     Audits mailbox permissions across Exchange Online.
 .DESCRIPTION
     Retrieves Full Access, Send As, and Send on Behalf permissions for Exchange
-    Online mailboxes. Essential for security reviews, onboarding/offboarding audits,
+    Online user, shared, room and equipment mailboxes. MailboxType tells them apart, because
+    a shared mailbox is meant to be opened by others (#1488). Essential for security reviews, onboarding/offboarding audits,
     and compliance reporting. Excludes system accounts (NT AUTHORITY and well-known SIDs).
     A domain SID in the results is a deleted account whose access was never removed.
     Tenant-wide Send As collection uses one bulk EXO query. Mailboxes absent from
@@ -13,7 +14,7 @@
     Requires ExchangeOnlineManagement module and an active EXO connection.
 .PARAMETER Identity
     One or more mailbox identities (UPN or alias) to audit. If not specified,
-    all user mailboxes are audited.
+    all user, shared, room and equipment mailboxes are audited.
 .PARAMETER PermissionType
     Which permission types to include: FullAccess, SendAs, SendOnBehalf, or All.
     Defaults to All.
@@ -25,7 +26,7 @@
     PS> Connect-Service -Service ExchangeOnline
     PS> .\Exchange-Online\Get-MailboxPermissionReport.ps1
 
-    Audits all permission types on all user mailboxes.
+    Audits all permission types on all mailboxes.
 .EXAMPLE
     PS> .\Exchange-Online\Get-MailboxPermissionReport.ps1 -Identity 'jsmith@contoso.com' -PermissionType FullAccess
 
@@ -71,8 +72,8 @@ if ($Identity) {
     }
 }
 else {
-    Write-Verbose "Retrieving all user mailboxes..."
-    $mailboxes = Get-EXOMailbox -ResultSize Unlimited -RecipientTypeDetails UserMailbox -Properties DisplayName, PrimarySmtpAddress, GrantSendOnBehalfTo -ErrorAction Stop
+    Write-Verbose "Retrieving all mailboxes..."
+    $mailboxes = Get-EXOMailbox -ResultSize Unlimited -RecipientTypeDetails UserMailbox, SharedMailbox, RoomMailbox, EquipmentMailbox -Properties DisplayName, PrimarySmtpAddress, GrantSendOnBehalfTo -ErrorAction Stop
 }
 
 $mailboxes = @($mailboxes)
@@ -131,7 +132,8 @@ foreach ($mbx in $mailboxes) {
             foreach ($perm in $fullAccessPerms) {
                 $results.Add([PSCustomObject]@{
                     Mailbox        = $mbx.DisplayName
-                    MailboxAddress  = $mbx.PrimarySmtpAddress
+                    MailboxAddress = $mbx.PrimarySmtpAddress
+                    MailboxType    = $mbx.RecipientTypeDetails
                     PermissionType = 'FullAccess'
                     GrantedTo      = $perm.User
                     Inherited      = $perm.IsInherited
@@ -171,7 +173,8 @@ foreach ($mbx in $mailboxes) {
             foreach ($perm in $sendAsPerms) {
                 $results.Add([PSCustomObject]@{
                     Mailbox        = $mbx.DisplayName
-                    MailboxAddress  = $mbx.PrimarySmtpAddress
+                    MailboxAddress = $mbx.PrimarySmtpAddress
+                    MailboxType    = $mbx.RecipientTypeDetails
                     PermissionType = 'SendAs'
                     GrantedTo      = $perm.Trustee
                     Inherited      = $false
@@ -189,7 +192,8 @@ foreach ($mbx in $mailboxes) {
             foreach ($delegate in $mbx.GrantSendOnBehalfTo) {
                 $results.Add([PSCustomObject]@{
                     Mailbox        = $mbx.DisplayName
-                    MailboxAddress  = $mbx.PrimarySmtpAddress
+                    MailboxAddress = $mbx.PrimarySmtpAddress
+                    MailboxType    = $mbx.RecipientTypeDetails
                     PermissionType = 'SendOnBehalf'
                     GrantedTo      = $delegate
                     Inherited      = $false
