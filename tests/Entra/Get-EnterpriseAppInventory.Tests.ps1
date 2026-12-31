@@ -162,6 +162,7 @@ Describe 'Get-EnterpriseAppInventory' {
         It 'Separates consent for everyone from consent by single users' {
             $script:apps['app-sso'].DelegatedPermissions | Should -Be 'openid; User.Read'
             $script:apps['app-sso'].UserConsents | Should -Be 2
+            $script:apps['app-sso'].UserConsentPermissions | Should -Be 'Mail.Read'
         }
 
         It 'Lists directory roles by name' {

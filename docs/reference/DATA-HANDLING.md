@@ -15,7 +15,7 @@ The collectors that ship today produce these data classes. Each row lists the **
 | Section | Most-sensitive content | Notes |
 |---|---|---|
 | **Tenant** | Tenant ID (GUID), display name, verified domains | Domain list reveals subdomain structure; treat as confidential |
-| **Identity** | UPNs of all users, sign-in activity, admin-role memberships, MFA method types per user, CA policy bodies, app-registration IDs + redirect URIs | This is the densest PII section |
+| **Identity** | UPNs of all users, sign-in activity, admin-role memberships, MFA method types per user, CA policy bodies, app-registration IDs + redirect URIs, accounts that sent mail with only a password and the IP addresses they used (`03b-SMTP-Sign-Ins.csv`) | This is the densest PII section |
 | **Licensing** | SKU assignments per UPN, license counts | UPN-keyed; treat as PII |
 | **Email** | Mailbox owner UPNs, forwarding rules, DKIM keys, SPF/DMARC records | Forwarding rules and audit-bypass settings are sensitive — they reveal compromise vectors |
 | **Intune** | Device IDs, primary user UPNs, compliance policy contents, configuration profile bodies | Per-device data; treat as PII |

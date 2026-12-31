@@ -343,6 +343,17 @@ function fullDocument(doc, props) {
       for (const group of more) fullDocumentPriority(w,group);
     }
   }
+  const dates = visible('briefing-coming-up') ? ReportComingUp.project(model) : [];
+  if (dates.length) {
+    goals.push(['See what Microsoft switches off, and when',w.chapter('Coming up','Microsoft switches these off. What uses them stops working, even if nothing is wrong today. The dates do not change a score.')]);
+    for (const entry of dates) {
+      w.part(entry.when + ' · ' + entry.title);
+      w.text(entry.text + ' ' + entry.stops);
+      w.text('What to do: ' + entry.action);
+      if (entry.items.length) w.listed(w.main,entry.headers,entry.items);
+      w.text('Source: ' + entry.source.title + ', ' + entry.source.url + '. The date was last checked on ' + entry.checkedDay + '.');
+    }
+  }
   const planned = [...['now','soon','later'].filter(lane => ReportBriefing.laneVisible(overrides,lane)).map(lane =>
     [briefLanes[lane],sorted(open.filter(row => row.effectiveLane === lane))]),
   ['For other frameworks',sorted(model.elsewhere.filter(row => !row.hidden))]].filter(([,list]) => list.length);

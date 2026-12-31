@@ -40,6 +40,10 @@
       "$comment": "Checks that this version added and that are not in CheckID. The registry version is the same on both sides, so without this list the first comparison calls them new in the tenant.",
       "since": "3.5.0",
       "checkIds": ["DEFENDER-ALERTS-001", "DEFENDER-ALERTS-002"]
+    },
+    {
+      "since": "3.6.0",
+      "checkIds": ["EXO-EWS-001", "EXO-SMTPAUTH-001"]
     }
   ],
   "logWindowChecks": {

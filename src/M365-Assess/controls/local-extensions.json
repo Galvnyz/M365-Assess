@@ -830,5 +830,63 @@
       "rationale": "Medium alerts are often the first steps of an attack. Left open, they also hide the ones that matter among the ones that do not.",
       "scfWeighting": 6
     }
+  },
+  {
+    "checkId": "EXO-SMTPAUTH-001",
+    "name": "Ensure no mailbox may send mail through SMTP AUTH unless a device or app needs it",
+    "category": "SMTPAUTH",
+    "collector": "ExchangeOnline",
+    "hasAutomatedCheck": true,
+    "licensing": {
+      "minimum": "E3"
+    },
+    "frameworks": {
+      "nist-800-53": {
+        "controlId": "CM-7;IA-2"
+      },
+      "iso-27001": {
+        "controlId": "8.5;8.9"
+      },
+      "nist-csf": {
+        "controlId": "PR.AA-03;PR.PS-01"
+      },
+      "soc2": {
+        "controlId": "CC6.1"
+      }
+    },
+    "impactRating": {
+      "severity": "Medium",
+      "rationale": "SMTP AUTH accepts a password without a second factor, so a guessed or stolen password is enough to send mail as the mailbox. One mailbox with its own setting keeps that open even when the organization has it off.",
+      "scfWeighting": 6
+    }
+  },
+  {
+    "checkId": "EXO-EWS-001",
+    "name": "Ensure Exchange Web Services is off or limited to named apps",
+    "category": "EWS",
+    "collector": "ExchangeOnline",
+    "hasAutomatedCheck": true,
+    "licensing": {
+      "minimum": "E3"
+    },
+    "frameworks": {
+      "nist-800-53": {
+        "controlId": "CM-7;SA-22"
+      },
+      "iso-27001": {
+        "controlId": "8.9"
+      },
+      "nist-csf": {
+        "controlId": "PR.PS-01;PR.PS-02"
+      },
+      "soc2": {
+        "controlId": "CC6.1"
+      }
+    },
+    "impactRating": {
+      "severity": "Medium",
+      "rationale": "Exchange Web Services is an old way for apps to read whole mailboxes, and Microsoft is switching it off. An app that still depends on it stops, and until then every app with permission can use it.",
+      "scfWeighting": 5
+    }
   }
 ]

@@ -114,7 +114,8 @@ const ReportEvidence = (() => {
     const fields = [['Source', e.evidenceSource], ['Method', e.collectionMethod],
       ['Collected', e.evidenceTimestamp], ['Permission', e.permissionRequired],
       ['Confidence', e.confidence], ['Limitations', e.limitations],
-      ['Microsoft Secure Score', row.microsoft?.title && row.microsoft.title + ': ' + ReportSecureScore.said(row.microsoft)]].filter(([,v]) => present(v));
+      ['Microsoft Secure Score', row.microsoft?.title && row.microsoft.title + ': ' + ReportSecureScore.said(row.microsoft)],
+      ['Microsoft switches it off', typeof ReportComingUp !== 'undefined' && ReportComingUp.note(row)]].filter(([,v]) => v !== false && present(v));
     const list = /^(CA-REPORTONLY|ENTRA-STALEADMIN)-001(?:\.\d+)?$/.test(row.checkId) &&
       typeof observed === 'string' && /^((\d+) [^:]+): (.+)$/.exec(observed);
     const items = list ? list[3].split('; ') : [];
@@ -125,7 +126,12 @@ const ReportEvidence = (() => {
   }
   // The inventory records of the apps an app check names. Matched on application ID, never on the name.
   function apps(row, model) {
-    if (typeof ReportInventory === 'undefined' || !/^ENTRA-ENTAPP-/.test(row.checkId)) return null;
+    if (typeof ReportInventory === 'undefined' || !/^(ENTRA-ENTAPP-|EXO-EWS-)/.test(row.checkId)) return null;
+    // EWS apps come from the allow list or from the permissions, so the Coming up list finds them.
+    if (/^EXO-EWS-/.test(row.checkId)) {
+      const link = typeof ReportComingUp !== 'undefined' && ReportComingUp.project(model).find(entry => entry.row === row)?.inventory;
+      return link ? {...link, focus:{...link.focus, from:'From a finding'}} : null;
+    }
     const ids = new Set([].concat(decode(row.evidence?.raw)?.AppIds || []).map(normalize).filter(Boolean));
     if (!ids.size) return null;
     const rows = ReportInventory.records(model, ReportInventory.source(model, '06b-Enterprise-Apps.csv')).rows || [];

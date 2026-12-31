@@ -17,6 +17,7 @@
   ],
   "candidate": [
     "../controls/consumer-mail-domains.json as consumerMail",
+    "../controls/microsoft-deadlines.json as microsoftDeadlines",
     "report/candidate/Model.jsx",
     "report/06-PostureRules.jsx",
     "report/04-Risk.jsx",

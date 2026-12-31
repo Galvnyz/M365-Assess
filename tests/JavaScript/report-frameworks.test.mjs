@@ -1,14 +1,16 @@
 // The framework choice (-ApplicableFramework, #1468) moves checks out of the plan, never out of the counts.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {test} from 'node:test';
 import {JSDOM} from 'jsdom';
 import {transformFileSync} from '@babel/core';
 import {candidate, fixture} from './parity/candidate.mjs';
 
-const modules = ['Model','Evidence','Explore','../06-PostureRules','Assessment','Inventory','ExposureDevices','Exposures','BriefPriorities','Briefing','Delivery','Print','ClientSummary'].map(file =>
+const modules = ['Model','Evidence','Explore','../06-PostureRules','Assessment','Inventory','ExposureDevices','Exposures','BriefPriorities','ComingUp','Briefing','Delivery','Print','ClientSummary'].map(file =>
   transformFileSync('src/M365-Assess/assets/report/candidate/' + file + '.jsx').code);
-const {ReportModel,ReportDelivery,ReportExplore,technicalReport,clientSummary} = new Function('reportViews','appearance',
-  [...modules,'return {ReportModel,ReportDelivery,ReportExplore,technicalReport,clientSummary};'].join('\n'))({},{defaults:{mode:'dark',density:'comfort'}});
+const {ReportModel,ReportDelivery,ReportExplore,technicalReport,clientSummary} = new Function('reportViews','appearance','microsoftDeadlines',
+  [...modules,'return {ReportModel,ReportDelivery,ReportExplore,technicalReport,clientSummary};'].join('\n'))({},{defaults:{mode:'dark',density:'comfort'}},
+  JSON.parse(fs.readFileSync('src/M365-Assess/controls/microsoft-deadlines.json','utf8')));
 
 const row = (checkId, status, more) => ({...fixture().findings[1], checkId, setting:'Setting ' + checkId, status, actionable:true,
   severity:'high', lane:'now', frameworks:['nist-800-53'], fwMeta:{'nist-800-53':{controlId:'AC-1', profiles:[]}}, ...more});

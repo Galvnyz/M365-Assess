@@ -147,3 +147,17 @@ test('The full PDF report shows a logo only in a white label report', async t =>
   assert.equal((await print(t,{...fixture(), tenantLogo})).all('.cover img').length,0);
   assert.equal((await print(t,{...fixture(), tenantLogo, whiteLabel:true})).all('.cover img')[0].getAttribute('src'),tenantLogo);
 });
+
+test('The full PDF report names the dates Microsoft switches something off and what they affect', async t => {
+  const data = fixture();
+  assert.doesNotMatch((await print(t,data)).body,/Coming up/);
+  data.findings.push({checkId:'EXO-SMTPAUTH-001.1', status:'Warning', severity:'medium', domain:'Exchange Online', section:'Email', setting:'Mailboxes Allowed to Use SMTP AUTH',
+    current:'1 mailbox', recommended:'', lane:'later', frameworks:[],
+    evidence:{raw:JSON.stringify({Allowed:1, OrganizationAllows:false, TurnedOn:[{Name:'Scanner', Address:'scanner@example.test'}]})}});
+  const {texts, body} = await print(t,data);
+  assert.ok(texts('h2').some(title => /Coming up$/.test(title)));
+  assert.ok(texts('h3').some(title => /January 2027 · Sending mail with only a password/.test(title)));
+  assert.match(body,/What to do: Move each device or app/);
+  assert.match(body,/scanner@example\.test/);
+  assert.doesNotMatch((await print(t,data,{hiddenElements:['briefing-coming-up']})).body,/Coming up/);
+});

@@ -165,6 +165,7 @@
         'Entra\Get-TenantInfo.ps1'
         'Entra\Get-UserSummary.ps1'
         'Entra\Get-MfaReport.ps1'
+        'Entra\Get-SmtpSignInReport.ps1'
         'Entra\Get-AdminRoleReport.ps1'
         'Entra\Get-ConditionalAccessReport.ps1'
         'Entra\Get-CaUserAssignments.ps1'

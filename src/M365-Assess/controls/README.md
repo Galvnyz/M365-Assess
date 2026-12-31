@@ -28,6 +28,7 @@ M365-Assess repo
 | File | Purpose |
 |------|---------|
 | `registry.json` | M365-scoped security checks with inline framework mappings (counts below) |
+| `microsoft-deadlines.json` | Dates on which Microsoft switches something off, with the source and the day they were last checked. Drives **Coming up** in the report |
 | `sync-scope.json` | Collector allowlist applied when syncing the registry from CheckID |
 | `frameworks/cis-controls-v8.json` | CIS Controls v8 mappings |
 | `frameworks/cis-m365-v6.json` | CIS M365 v6 profile definitions (E3/E5, L1/L2) |
@@ -45,7 +46,7 @@ M365-Assess repo
 | `frameworks/stig.json` | DISA STIG M365 rules |
 
 <!-- registry-stats:files:begin -->
-`registry.json` currently contains **346 checks** across **18 collector families**, including **34 local extension checks**. Mappings span **22 framework keys**, 21 of which have report-view definitions in `frameworks/`.
+`registry.json` currently contains **348 checks** across **18 collector families**, including **36 local extension checks**. Mappings span **22 framework keys**, 21 of which have report-view definitions in `frameworks/`.
 <!-- registry-stats:files:end -->
 
 ## Updating Registry Data

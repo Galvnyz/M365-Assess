@@ -233,6 +233,7 @@ function Briefing({model, route, navigate, openFinding, overrides}) {
     [model, showIndicators, showExposures]);
   const {lane, selected, hidden, priorities, exposure, hunt} = stats;
   const {collection, totals} = model;
+  const comingUp = useMemo(() => showCard('briefing-coming-up') ? ReportComingUp.project(model) : [], [model, showCard('briefing-coming-up')]);
   const panel = route.brief || ({
     scoring:'scores', posture:'scores', overview:'areas',
     'critical-exposure':'critical', 'compromise-indicators':'hunt',
@@ -324,6 +325,7 @@ function Briefing({model, route, navigate, openFinding, overrides}) {
         {stats.critical.length > 0 && <BriefCritical key={lane} rows={stats.critical} {...{priorities,lane,openFinding}}/>}
       </div>
     </section>}
+    <ComingUp entries={comingUp} {...{navigate,openFinding}}/>
     {/* What to do comes first. Scores and coverage support it. */}
     {huntLabels[hunt.state] && (hunt.state !== 'clear' || showIndicators) && <div className={'brief-notice ' + hunt.state}>
       <div><strong>{huntLabels[hunt.state]}</strong></div>

@@ -353,6 +353,8 @@
     "EXO-GROUPSENDER-001": "Medium",
     "INTUNE-OSBUILD-001": "High",
     "EXO-PERSONALMAIL-001": "High",
+    "EXO-EWS-001": "Medium",
+    "EXO-SMTPAUTH-001": "Medium",
     "INTUNE-BASELINE-001": "Medium",
     "INTUNE-BASELINE-002": "Low",
     "INTUNE-BASELINE-003": "High",

@@ -176,7 +176,7 @@ const inventoryDatasets = [
       {key:'$permissions', label:'App permissions', type:'number', value: r => String((r.ApplicationPermissions || '').split(';').filter(p => p.trim()).length)},
       {key:'ApplicationPermissions', label:'Permission names', hidden:true, render: r => <PermissionText text={r.ApplicationPermissions}/>},
       ['DirectoryRoles','Directory roles'],['DelegatedPermissions','Delegated permissions','text','hidden'],
-      ['UserConsents','User consents','number','hidden'],['CreatedDateTime','Added','date'],['FirstGrantDateTime','First permission','date'],
+      ['UserConsents','User consents','number','hidden'],['UserConsentPermissions','Permissions users allowed','text','hidden'],['CreatedDateTime','Added','date'],['FirstGrantDateTime','First permission','date'],
       {key:'LastSignInDateTime', label:'Last sign-in', type:'date', sortValue: r => r.LastSignInDateTime,
         value: r => r.LastSignInDateTime ? ReportInventory.date(r.LastSignInDateTime) : /^available$/i.test(r.SignInDataStatus) ? 'None recorded' : 'Not collected'},
       ['Enabled','Enabled'],['AppId','Application ID','text','hidden'],['PublisherTenantId','Publisher tenant ID','text','hidden']],

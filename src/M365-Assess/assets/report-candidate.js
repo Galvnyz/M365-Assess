@@ -2,6 +2,35 @@ const consumerMail = {
   "families": ["yahoo", "hotmail", "outlook", "live", "msn", "gmail", "googlemail", "ymail", "icloud", "aol", "proton", "protonmail", "gmx"],
   "domains": ["126.com", "163.com", "aim.com", "alice.it", "aol.com", "att.net", "bell.net", "bellsouth.net", "bigpond.com", "bigpond.net.au", "bk.ru", "bluewin.ch", "blueyonder.co.uk", "bol.com.br", "btinternet.com", "btopenworld.com", "centurylink.net", "charter.net", "comcast.net", "cox.net", "daum.net", "earthlink.net", "email.com", "fastmail.com", "fastmail.fm", "foxmail.com", "free.fr", "freenet.de", "frontier.com", "frontiernet.net", "gmail.com", "gmx.at", "gmx.ch", "gmx.co.uk", "gmx.com", "gmx.de", "gmx.fr", "gmx.net", "gmx.us", "googlemail.com", "hanmail.net", "hey.com", "home.nl", "hushmail.com", "icloud.com", "ig.com.br", "iinet.net.au", "inbox.ru", "interia.pl", "juno.com", "kpnmail.nl", "laposte.net", "libero.it", "list.ru", "live.ca", "live.co.uk", "live.com", "live.com.au", "live.com.mx", "live.de", "live.fr", "live.it", "live.nl", "mac.com", "mail.com", "mail.ru", "mailbox.org", "me.com", "msn.com", "naver.com", "netzero.net", "ntlworld.com", "o2.pl", "onet.pl", "optonline.net", "optusnet.com.au", "orange.fr", "outlook.com", "outlook.com.au", "outlook.com.br", "outlook.de", "outlook.es", "outlook.fr", "outlook.ie", "outlook.it", "outlook.jp", "planet.nl", "pm.me", "posteo.de", "proton.me", "protonmail.ch", "protonmail.com", "q.com", "qq.com", "rambler.ru", "rediffmail.com", "roadrunner.com", "rocketmail.com", "rogers.com", "rr.com", "sbcglobal.net", "seznam.cz", "sfr.fr", "shaw.ca", "sina.com", "sky.com", "skynet.be", "sohu.com", "spectrum.net", "sympatico.ca", "t-online.de", "talktalk.net", "telefonica.net", "telenet.be", "telus.net", "terra.com.br", "terra.es", "tin.it", "tiscali.it", "tuta.com", "tuta.io", "tutamail.com", "tutanota.com", "tutanota.de", "ukr.net", "uol.com.br", "usa.com", "verizon.net", "videotron.ca", "virgilio.it", "virginmedia.com", "wanadoo.fr", "web.de", "windstream.net", "wp.pl", "xfinity.com", "xtra.co.nz", "ya.ru", "yandex.com", "yandex.ru", "yeah.net", "ymail.com", "ziggo.nl", "zohomail.com"]
 };
+const microsoftDeadlines = {
+  "deadlines": [{
+    "id": "smtp-password",
+    "checkId": "EXO-SMTPAUTH-001",
+    "title": "Sending mail with only a password (SMTP AUTH)",
+    "date": "2027-01-31",
+    "when": "Late January 2027",
+    "stops": "Microsoft starts to refuse a password alone when a device or app sends mail through SMTP. Printers, scanners and business apps that send this way stop. The change reaches tenants one after another. Up to 50 mailboxes can be exempted, but only until 31 March 2027.",
+    "action": "Move each device or app to a sign-in with OAuth, or to a connector for SMTP relay. Ask Microsoft for an exemption (aka.ms/SMTPBasicAuthDiag) only for what can't move in time.",
+    "source": {
+      "title": "Exchange team blog, 16 December 2026",
+      "url": "https://techcommunity.microsoft.com/blog/exchange/reminder-smtp-auth-basic-authentication-will-be-disabled-by-default-soon/4583078"
+    },
+    "checked": "2026-12-31"
+  }, {
+    "id": "exchange-web-services",
+    "checkId": "EXO-EWS-001",
+    "title": "Exchange Web Services (EWS)",
+    "date": "2027-04-01",
+    "when": "1 April 2027",
+    "stops": "Microsoft switches off EWS for good. Backup tools, room panels, CRM connectors and other apps that still use it can no longer reach mail and calendars. The shutdown began in October 2026 and reaches tenants one after another, so it can come earlier here.",
+    "action": "Ask each vendor for a version that uses Microsoft Graph, and move before the date. The report Microsoft 365 admin center > Reports > Usage > Exchange > EWS usage shows which apps still use EWS.",
+    "source": {
+      "title": "Microsoft message center, MC1227454",
+      "url": "https://mc.merill.net/message/MC1227454"
+    },
+    "checked": "2026-12-31"
+  }]
+};
 // The candidate reads a snapshot. Collected values, current decisions and local
 // visibility/lane choices are distinct, even when a working copy is reopened.
 const ReportModel = (() => {
@@ -1275,6 +1304,7 @@ const planDisplayGroups = {
     'briefing-verdict': 'Opening priority',
     'briefing-exposures': 'Exposures',
     'briefing-actions': 'Where to start',
+    'briefing-coming-up': 'Coming up',
     'briefing-stats': 'Assessment overview',
     'posture-score-card': 'Microsoft Secure Score',
     'posture-tiles': 'Security areas'
@@ -3845,7 +3875,7 @@ const BriefPriorities = (() => {
   // Avoid classifying unrelated checks from the same workload by keyword.
   const additional = new Map([
   // One story: which MFA methods an attacker with a phished password can get past.
-  ['CA-PHISHRES-001', 'methods'], ['ENTRA-AUTHMETHOD-001', 'methods'], ['ENTRA-AUTHMETHOD-002', 'methods'], ['ENTRA-AUTHMETHOD-003', 'methods'], ['ENTRA-AUTHMETHOD-004', 'methods'], ['DEFENDER-ALERTS-001', 'alerts'], ['DEFENDER-ALERTS-002', 'alerts'], ['CA-DEVICE-001', 'devices'], ['ENTRA-PERUSER-001', 'signin'], ['SPO-AUTH-001', 'signin'], ['EXO-AUTH-002', 'signin'], ['POWERBI-AUTH-002', 'apps'], ['POWERBI-AUTH-003', 'apps'], ['ENTRA-ADMINROLE-SEPARATION-001', 'admin'], ['ENTRA-SOD-001', 'admin'], ['ENTRA-SSPR-002', 'admin'], ['CA-SIGNIN-FREQ-001', 'admin'], ['FORMS-CONFIG-001', 'external'], ['FORMS-CONFIG-002', 'external'], ['SPO-CUIACCESS-001', 'external']]);
+  ['CA-PHISHRES-001', 'methods'], ['ENTRA-AUTHMETHOD-001', 'methods'], ['ENTRA-AUTHMETHOD-002', 'methods'], ['ENTRA-AUTHMETHOD-003', 'methods'], ['ENTRA-AUTHMETHOD-004', 'methods'], ['DEFENDER-ALERTS-001', 'alerts'], ['DEFENDER-ALERTS-002', 'alerts'], ['CA-DEVICE-001', 'devices'], ['ENTRA-PERUSER-001', 'signin'], ['SPO-AUTH-001', 'signin'], ['EXO-AUTH-002', 'signin'], ['EXO-SMTPAUTH-001', 'signin'], ['POWERBI-AUTH-002', 'apps'], ['POWERBI-AUTH-003', 'apps'], ['ENTRA-ADMINROLE-SEPARATION-001', 'admin'], ['ENTRA-SOD-001', 'admin'], ['ENTRA-SSPR-002', 'admin'], ['CA-SIGNIN-FREQ-001', 'admin'], ['FORMS-CONFIG-001', 'external'], ['FORMS-CONFIG-002', 'external'], ['SPO-CUIACCESS-001', 'external']]);
   const areaIds = Object.keys(areas);
   // Foreign and internal apps with permissions that can grant administrator access.
   const tierZeroApps = new Set(['ENTRA-ENTAPP-003', 'ENTRA-ENTAPP-010']);
@@ -4591,6 +4621,7 @@ function Briefing({
     collection,
     totals
   } = model;
+  const comingUp = useMemo(() => showCard('briefing-coming-up') ? ReportComingUp.project(model) : [], [model, showCard('briefing-coming-up')]);
   const panel = route.brief || {
     scoring: 'scores',
     posture: 'scores',
@@ -4749,7 +4780,11 @@ function Briefing({
     priorities,
     lane,
     openFinding
-  }))), huntLabels[hunt.state] && (hunt.state !== 'clear' || showIndicators) && /*#__PURE__*/React.createElement("div", {
+  }))), /*#__PURE__*/React.createElement(ComingUp, {
+    entries: comingUp,
+    navigate,
+    openFinding
+  }), huntLabels[hunt.state] && (hunt.state !== 'clear' || showIndicators) && /*#__PURE__*/React.createElement("div", {
     className: 'brief-notice ' + hunt.state
   }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, huntLabels[hunt.state])), /*#__PURE__*/React.createElement("button", {
     className: "shell-link",
@@ -7961,6 +7996,21 @@ function clientSummary({
     }
   }
   if (more.length) el(main, 'p', 'Also found: ' + list(more.map(group => group.label)) + '.');
+
+  // Counts only: the names of apps and accounts stay in the full report.
+  const dates = visible('briefing-coming-up') ? ReportComingUp.project(model) : [];
+  if (dates.length) {
+    const coming = el(main, 'section');
+    el(coming, 'h2', 'Coming up');
+    el(coming, 'p', 'Microsoft switches these off. What uses them stops working, even if nothing is wrong today.');
+    const items = el(coming, 'dl');
+    for (const entry of dates) {
+      el(items, 'dt', entry.when);
+      const body = el(items, 'dd');
+      el(el(body, 'p'), 'b', entry.title + '.');
+      body.lastChild.append(' ' + entry.text);
+    }
+  }
   const plan = el(main, 'section');
   el(plan, 'h2', 'Next steps');
   const steps = el(plan, 'ol', null, 'steps');
@@ -8006,6 +8056,187 @@ function clientSummary({
   const hidden = model.open.length - open.length;
   for (const text of [decided && briefCheckCount(decided) + (decided === 1 ? ' has' : ' have') + ' an accepted risk or attestation and ' + (decided === 1 ? 'is' : 'are') + ' not counted as open.', hidden && briefCheckCount(hidden) + ' left out by the assessor. This does not change the pass rate.', model.elsewhere.length > 0 && briefCheckCount(model.elsewhere.length) + ' for frameworks that were not chosen for this assessment ' + (model.elsewhere.length === 1 ? 'is' : 'are') + ' left out here and listed in the full report. This does not change the pass rate.', unlisted.length > 0 && 'Open checks not listed in the next steps: ' + list(unlisted) + '.', 'These results reflect the selected scope at the time of assessment. They do not certify compliance.']) if (text) el(footer, 'p', text, 'note');
   return '<!doctype html>\n' + doc.documentElement.outerHTML;
+}
+
+// What works today and stops on a known date (#1483). The dates are in
+// controls/microsoft-deadlines.json. One check of the run says whether this tenant is
+// affected, so an entry never changes a score. Counts go into the text and names only
+// into the items, because the client summary may not name anyone.
+const ReportComingUp = (() => {
+  const lower = value => String(value ?? '').trim().toLowerCase();
+  const split = value => String(value ?? '').split(';').map(part => part.trim()).filter(Boolean);
+  const plural = (n, one, many = one + 's') => n.toLocaleString('en') + ' ' + (n === 1 ? one : many);
+  const day = value => new Date(value + 'T00:00:00Z').toLocaleDateString('en', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC'
+  });
+  const read = (model, file) => ReportInventory.records(model, ReportInventory.source(model, file)).rows || null;
+
+  // The apps on the allow list, or without one the apps that hold a permission for EWS.
+  // A last sign-in can be for another service, so it never proves that an app uses EWS.
+  function ews(model, {
+    State: state,
+    AllowedAppIds: listed
+  }) {
+    const rows = read(model, '06b-Enterprise-Apps.csv');
+    const every = r => split(r.ApplicationPermissions).some(name => /^full_access_as_app\b/i.test(name));
+    const signedIn = r => [...split(r.DelegatedPermissions), ...split(r.UserConsentPermissions)].some(name => /^EWS\.AccessAsUser\.All$/i.test(name));
+    const ids = [].concat(listed || []).map(lower).filter(Boolean);
+    const found = state === 'Listed' ? ids.map(id => rows?.find(r => lower(r.AppId) === id) || {
+      AppId: id
+    }) : (rows || []).filter(r => every(r) || signedIn(r));
+    const items = found.map(r => [r.DisplayName || r.AppId, r.PublisherName || r.VerifiedPublisher || r.Origin || 'Not in the list of apps', [every(r) ? 'Every mailbox' : signedIn(r) ? 'Mailboxes of people who sign in' : 'No permission found', /^false$/i.test(r.Enabled) && 'turned off'].filter(Boolean).join(', '), r.LastSignInDateTime ? ReportInventory.date(r.LastSignInDateTime) : /^available$/i.test(r.SignInDataStatus) ? 'None recorded' : 'Not collected']);
+    const n = items.length,
+      unnamed = rows ? '' : ' This report does not hold the list of apps, so they are not named.';
+    const text = state === 'Listed' ? plural(n, 'app') + ' on the allow list ' + (n === 1 ? 'stops' : 'stop') + ' getting mail and calendars this way.' + unnamed : state === 'NoList' ? 'EWS is on, but no app is on the allow list, so Microsoft already blocks every app.' + (n ? ' ' + plural(n, 'app has', 'apps have') + ' permission and can no longer get in.' : unnamed) : n ? plural(n, 'app has', 'apps have') + ' permission to use EWS, and it is on.' : 'EWS is on.' + (unnamed || ' No app with permission for it was found, but an older Outlook for Mac or an Excel query can still use it.');
+    const ordinals = found.map(r => r.$ordinal).filter(Boolean);
+    return {
+      text,
+      items,
+      headers: ['App', 'Publisher', 'Can reach', 'Last sign-in, any service'],
+      inventory: ordinals.length ? {
+        tab: 'enterprise-apps',
+        focus: {
+          ordinals,
+          title: 'Apps that can use Exchange Web Services',
+          from: 'From Coming up'
+        }
+      } : null
+    };
+  }
+
+  // Who may send with only a password comes from Exchange, who did from the sign-in log.
+  // Only a log that was read to the end can say "nobody".
+  function smtp(model, {
+    Allowed: allowed,
+    TurnedOn: turnedOn,
+    OrganizationAllows: everyone
+  }) {
+    const log = read(model, '03b-SMTP-Sign-Ins.csv') || [];
+    const coverage = log.find(r => lower(r.RowType) === 'coverage'),
+      status = lower(coverage?.DataStatus);
+    const days = coverage?.PeriodDays || '30',
+      used = log.filter(r => lower(r.RowType) === 'account');
+    const own = [].concat(turnedOn || []).filter(Boolean),
+      on = new Set(own.map(box => lower(box.Address)));
+    const seen = new Set(used.map(r => lower(r.UserPrincipalName)));
+    const items = [...used.map(r => [r.UserPrincipalName, on.has(lower(r.UserPrincipalName)) ? 'This mailbox' : everyone ? 'The organization' : 'Not recorded', ReportInventory.date(r.LastSignIn) + ', ' + plural(Number(r.SignIns) || 0, 'sign-in'), split(r.IPAddresses).join(', ')]), ...own.filter(box => !seen.has(lower(box.Address))).map(box => [box.Address || box.Name, 'This mailbox', status === 'read' ? 'None in ' + days + ' days' : 'Not known', ''])];
+    const may = plural(Number(allowed) || 0, 'mailbox', 'mailboxes') + ' may send this way.';
+    const who = plural(used.length, 'account') + ' signed in with only a password to send mail in the last ' + days + ' days.';
+    const text = used.length ? (status === 'read' ? '' : 'At least ') + who : status === 'read' ? may + ' Nobody did in the last ' + days + ' days.' : may + ' ' + (status === 'incomplete' ? 'The sign-in log was not read to the end, so it is not known who does.' : status === 'not licensed' ? 'It is not known who does, because the sign-in log needs Microsoft Entra ID P1.' : 'The sign-in log was not read, so it is not known who does.');
+    return {
+      text,
+      items,
+      headers: ['Account', 'Allowed by', 'Last use', 'Sent from']
+    };
+  }
+  const details = {
+    'EXO-EWS-001': ews,
+    'EXO-SMTPAUTH-001': smtp
+  };
+  const shows = row => ['Fail', 'Warning', 'Review', 'Unknown', 'Skipped'].includes(row.status);
+  const when = (item, now) => {
+    const past = Date.parse(item.date + 'T00:00:00Z') <= now;
+    return {
+      past,
+      when: past ? 'Since ' + item.when.charAt(0).toLowerCase() + item.when.slice(1) : item.when
+    };
+  };
+
+  // Soonest first. A check that passed or did not run has nothing to say here.
+  function project(model, now = Date.now()) {
+    return microsoftDeadlines.deadlines.flatMap(item => {
+      const row = model.findings.find(r => ptBaseId(r.checkId) === item.checkId);
+      if (!row || row.hidden || !shows(row)) return [];
+      const unread = ['Unknown', 'Skipped'].includes(row.status);
+      const raw = !unread && ReportEvidence.details(row).raw;
+      const found = unread ? {
+        text: 'This run could not read whether this tenant is affected.'
+      } : raw && typeof raw === 'object' && details[item.checkId] ? details[item.checkId](model, raw) : {
+        text: model.data.redacted ? 'This tenant is affected. The details are left out of this copy.' : ReportEvidence.text(row.current)
+      };
+      return [{
+        ...item,
+        ...when(item, now),
+        items: [],
+        headers: [],
+        ...found,
+        row,
+        unread,
+        checkedDay: day(item.checked)
+      }];
+    }).sort((a, b) => a.date.localeCompare(b.date));
+  }
+  // One line for the finding itself, so that the date is not only on the Briefing.
+  function note(row, now = Date.now()) {
+    const item = shows(row) && microsoftDeadlines.deadlines.find(entry => entry.checkId === ptBaseId(row.checkId));
+    return item ? when(item, now).when + ': ' + item.stops : '';
+  }
+  return {
+    project,
+    note
+  };
+})();
+function ComingUp({
+  entries,
+  navigate,
+  openFinding
+}) {
+  if (!entries.length) return null;
+  return /*#__PURE__*/React.createElement("section", {
+    className: "coming-up",
+    "aria-labelledby": "coming-up"
+  }, /*#__PURE__*/React.createElement("h2", {
+    id: "coming-up"
+  }, "Coming up"), /*#__PURE__*/React.createElement("p", {
+    className: "muted"
+  }, "Microsoft switches these off. What uses them stops working, even if nothing is wrong today. The dates do not change a score."), /*#__PURE__*/React.createElement("div", {
+    className: "coming-list"
+  }, entries.map(entry => /*#__PURE__*/React.createElement("details", {
+    key: entry.id
+  }, /*#__PURE__*/React.createElement("summary", null, /*#__PURE__*/React.createElement("span", {
+    className: 'coming-when' + (entry.past ? ' past' : '')
+  }, entry.when), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("strong", null, entry.title), /*#__PURE__*/React.createElement("small", null, entry.text)), /*#__PURE__*/React.createElement(ShellIcon, {
+    name: "down",
+    size: 16
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "coming-more"
+  }, /*#__PURE__*/React.createElement("p", null, entry.stops), /*#__PURE__*/React.createElement("p", null, /*#__PURE__*/React.createElement("strong", null, "What to do:"), " ", entry.action), entry.items.length > 0 && /*#__PURE__*/React.createElement(TableWrap, {
+    className: "assess-table",
+    role: "region",
+    tabIndex: 0,
+    "aria-label": 'Affected by: ' + entry.title
+  }, /*#__PURE__*/React.createElement("table", null, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, entry.headers.map(label => /*#__PURE__*/React.createElement("th", {
+    key: label,
+    scope: "col"
+  }, label)))), /*#__PURE__*/React.createElement("tbody", null, entry.items.map((cells, i) => /*#__PURE__*/React.createElement("tr", {
+    key: i
+  }, /*#__PURE__*/React.createElement("th", {
+    scope: "row"
+  }, cells[0]), cells.slice(1).map((cell, j) => /*#__PURE__*/React.createElement("td", {
+    key: j
+  }, cell || /*#__PURE__*/React.createElement("span", {
+    className: "muted"
+  }, "—")))))))), /*#__PURE__*/React.createElement("div", {
+    className: "flex"
+  }, /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => openFinding(entry.row.instanceId, 'finding')
+  }, "View the check", /*#__PURE__*/React.createElement("span", {
+    className: "sr"
+  }, ": ", entry.title)), entry.inventory && /*#__PURE__*/React.createElement("button", {
+    className: "shell-link",
+    onClick: () => navigate('inventory', entry.inventory)
+  }, "Show these apps in Inventory"), /*#__PURE__*/React.createElement("a", {
+    className: "shell-link",
+    href: entry.source.url,
+    target: "_blank",
+    rel: "noreferrer"
+  }, entry.source.title, " ↗"), /*#__PURE__*/React.createElement("small", {
+    className: "muted"
+  }, "Date checked ", entry.checkedDay)))))));
 }
 
 // Definition-driven Compliance and finding mappings. A framework contains unique
@@ -10747,7 +10978,7 @@ const ReportEvidence = (() => {
     const e = row.evidence || {};
     const observed = present(e.observedValue) ? e.observedValue : row.current;
     const expected = present(e.expectedValue) ? e.expectedValue : row.recommended;
-    const fields = [['Source', e.evidenceSource], ['Method', e.collectionMethod], ['Collected', e.evidenceTimestamp], ['Permission', e.permissionRequired], ['Confidence', e.confidence], ['Limitations', e.limitations], ['Microsoft Secure Score', row.microsoft?.title && row.microsoft.title + ': ' + ReportSecureScore.said(row.microsoft)]].filter(([, v]) => present(v));
+    const fields = [['Source', e.evidenceSource], ['Method', e.collectionMethod], ['Collected', e.evidenceTimestamp], ['Permission', e.permissionRequired], ['Confidence', e.confidence], ['Limitations', e.limitations], ['Microsoft Secure Score', row.microsoft?.title && row.microsoft.title + ': ' + ReportSecureScore.said(row.microsoft)], ['Microsoft switches it off', typeof ReportComingUp !== 'undefined' && ReportComingUp.note(row)]].filter(([, v]) => v !== false && present(v));
     const list = /^(CA-REPORTONLY|ENTRA-STALEADMIN)-001(?:\.\d+)?$/.test(row.checkId) && typeof observed === 'string' && /^((\d+) [^:]+): (.+)$/.exec(observed);
     const items = list ? list[3].split('; ') : [];
     const verified = items.length > 1 && items.length === Number(list[2]) && items.every(v => v.trim() && !v.includes(';')) && new Set(items).size === items.length;
@@ -10765,7 +10996,18 @@ const ReportEvidence = (() => {
   }
   // The inventory records of the apps an app check names. Matched on application ID, never on the name.
   function apps(row, model) {
-    if (typeof ReportInventory === 'undefined' || !/^ENTRA-ENTAPP-/.test(row.checkId)) return null;
+    if (typeof ReportInventory === 'undefined' || !/^(ENTRA-ENTAPP-|EXO-EWS-)/.test(row.checkId)) return null;
+    // EWS apps come from the allow list or from the permissions, so the Coming up list finds them.
+    if (/^EXO-EWS-/.test(row.checkId)) {
+      const link = typeof ReportComingUp !== 'undefined' && ReportComingUp.project(model).find(entry => entry.row === row)?.inventory;
+      return link ? {
+        ...link,
+        focus: {
+          ...link.focus,
+          from: 'From a finding'
+        }
+      } : null;
+    }
     const ids = new Set([].concat(decode(row.evidence?.raw)?.AppIds || []).map(normalize).filter(Boolean));
     if (!ids.size) return null;
     const rows = ReportInventory.records(model, ReportInventory.source(model, '06b-Enterprise-Apps.csv')).rows || [];
@@ -13546,6 +13788,17 @@ function fullDocument(doc, props) {
       for (const group of more) fullDocumentPriority(w, group);
     }
   }
+  const dates = visible('briefing-coming-up') ? ReportComingUp.project(model) : [];
+  if (dates.length) {
+    goals.push(['See what Microsoft switches off, and when', w.chapter('Coming up', 'Microsoft switches these off. What uses them stops working, even if nothing is wrong today. The dates do not change a score.')]);
+    for (const entry of dates) {
+      w.part(entry.when + ' · ' + entry.title);
+      w.text(entry.text + ' ' + entry.stops);
+      w.text('What to do: ' + entry.action);
+      if (entry.items.length) w.listed(w.main, entry.headers, entry.items);
+      w.text('Source: ' + entry.source.title + ', ' + entry.source.url + '. The date was last checked on ' + entry.checkedDay + '.');
+    }
+  }
   const planned = [...['now', 'soon', 'later'].filter(lane => ReportBriefing.laneVisible(overrides, lane)).map(lane => [briefLanes[lane], sorted(open.filter(row => row.effectiveLane === lane))]), ['For other frameworks', sorted(model.elsewhere.filter(row => !row.hidden))]].filter(([, list]) => list.length);
   if (planned.length) {
     goals.splice(1, 0, ['See every open check in the order to fix it', w.chapter('Action plan', 'Every open check in the order to work on it. The last column has the number of the check. Look it up there for the steps.')]);
@@ -13992,7 +14245,7 @@ const fullDocumentTerms = [['Administrator role', /\b(Global|Security|Exchange|S
 // The in-report how-to. It names only the pages this run produced, and lists the
 // rest with what would add them, so a reader never looks for a missing tab.
 const guidePages = {
-  briefing: ['See what to fix first, the pass rates and what was collected.'],
+  briefing: ['See what to fix first, what Microsoft switches off soon, the pass rates and what was collected.'],
   explore: ['Search and filter every check, then open one for its evidence, fix and framework mappings.', 'check results'],
   actions: ['Plan remediation by Now, Next and Later, and record decisions.', 'check results'],
   'conditional-access': ['Compare policy coverage, trace exclusions and simulate a policy change.', 'Conditional Access policy data'],
@@ -14492,7 +14745,7 @@ const inventoryDatasets = [{
     render: r => /*#__PURE__*/React.createElement(PermissionText, {
       text: r.ApplicationPermissions
     })
-  }, ['DirectoryRoles', 'Directory roles'], ['DelegatedPermissions', 'Delegated permissions', 'text', 'hidden'], ['UserConsents', 'User consents', 'number', 'hidden'], ['CreatedDateTime', 'Added', 'date'], ['FirstGrantDateTime', 'First permission', 'date'], {
+  }, ['DirectoryRoles', 'Directory roles'], ['DelegatedPermissions', 'Delegated permissions', 'text', 'hidden'], ['UserConsents', 'User consents', 'number', 'hidden'], ['UserConsentPermissions', 'Permissions users allowed', 'text', 'hidden'], ['CreatedDateTime', 'Added', 'date'], ['FirstGrantDateTime', 'First permission', 'date'], {
     key: 'LastSignInDateTime',
     label: 'Last sign-in',
     type: 'date',

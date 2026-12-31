@@ -74,6 +74,7 @@ const planDisplayGroups = {
     'briefing-verdict':'Opening priority',
     'briefing-exposures':'Exposures',
     'briefing-actions':'Where to start',
+    'briefing-coming-up':'Coming up',
     'briefing-stats':'Assessment overview',
     'posture-score-card':'Microsoft Secure Score',
     'posture-tiles':'Security areas',

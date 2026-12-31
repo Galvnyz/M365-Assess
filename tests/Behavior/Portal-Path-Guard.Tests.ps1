@@ -27,6 +27,7 @@ Describe 'Admin center paths in the fix steps (#1387)' {
             'Entra admin center > ID Protection'
             'Entra admin center > Entra ID > Mobility'
             'Exchange admin center > Mail flow > Connectors'
+            'Microsoft 365 admin center > Reports > Usage > Exchange > EWS usage'
             'Exchange admin center > Organization > Sharing'
             'Exchange admin center > Recipients > Groups'
             'Intune admin center > Devices > By platform'

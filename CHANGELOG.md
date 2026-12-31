@@ -2,6 +2,14 @@
 
 All notable changes to M365 Assess are documented here. This project uses [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [Unreleased]
+
+### Added
+
+- **The Briefing says what Microsoft switches off soon, and what it affects here** (#1483). A new list, **Coming up**, shows two mail features that stop in 2027: sending mail with only a password, and Exchange Web Services. Each entry has the date, what stops, who or what is affected, what to do and Microsoft's announcement. It appears only when a check found something, or could not read it. The dates never change a score. The client summary has the dates and counts, and the full PDF report also has the names. The dates are in `controls/microsoft-deadlines.json`.
+- **A check for Exchange Web Services** (#1481). `EXO-EWS-001` says whether EWS is off, limited to an allow list, or open to every app. **Coming up** names the apps on the list, or the apps that hold a permission for EWS, with their publisher and last sign-in. **Inventory → Enterprise apps** has a new column for the permissions that single users consented to.
+- **A check for mailboxes that may send with only a password** (#1482). `EXO-SMTPAUTH-001` names the mailboxes that have SMTP AUTH turned on, also when it is off for the organization. `EXO-AUTH-002` still checks only the setting of the organization. A new file, `03b-SMTP-Sign-Ins.csv`, lists the accounts that signed in this way in the last 30 days and the addresses they sent from. It needs Microsoft Entra ID P1. Without it, the report says that the use is not known.
+
 ## [3.5.0] - 2026-12-31
 
 The report now shows what really changed in the tenant between two runs, brings open Defender alerts to the Briefing, and names paid seats and features that are not in use. Some checks give another result for the same tenant, and **Changes** marks those. The alert checks need `SecurityAlert.Read.All`: run `Grant-M365AssessConsent` again if your app registration does not have it.

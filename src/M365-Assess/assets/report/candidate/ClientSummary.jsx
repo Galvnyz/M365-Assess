@@ -121,6 +121,21 @@ function clientSummary({model, overrides}, doc = document.implementation.createH
   }
   if (more.length) el(main,'p','Also found: ' + list(more.map(group => group.label)) + '.');
 
+  // Counts only: the names of apps and accounts stay in the full report.
+  const dates = visible('briefing-coming-up') ? ReportComingUp.project(model) : [];
+  if (dates.length) {
+    const coming = el(main,'section');
+    el(coming,'h2','Coming up');
+    el(coming,'p','Microsoft switches these off. What uses them stops working, even if nothing is wrong today.');
+    const items = el(coming,'dl');
+    for (const entry of dates) {
+      el(items,'dt',entry.when);
+      const body = el(items,'dd');
+      el(el(body,'p'),'b',entry.title + '.');
+      body.lastChild.append(' ' + entry.text);
+    }
+  }
+
   const plan = el(main,'section');
   el(plan,'h2','Next steps');
   const steps = el(plan,'ol',null,'steps');

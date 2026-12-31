@@ -1,0 +1,33 @@
+{
+  "description": "Dates on which Microsoft switches something off (#1483). The report shows an entry on the Briefing under Coming up when the check in checkId found something it affects, or could not be read. A new entry needs no code: without its own list of names, the report shows the observed value of the check. 'date' sorts the entries and decides what is past, and 'when' is the text people read. Set 'checked' to the day someone last compared the entry with its source. After a change run 'npm run build'.",
+  "deadlines": [
+    {
+      "id": "smtp-password",
+      "checkId": "EXO-SMTPAUTH-001",
+      "title": "Sending mail with only a password (SMTP AUTH)",
+      "date": "2027-01-31",
+      "when": "Late January 2027",
+      "stops": "Microsoft starts to refuse a password alone when a device or app sends mail through SMTP. Printers, scanners and business apps that send this way stop. The change reaches tenants one after another. Up to 50 mailboxes can be exempted, but only until 31 March 2027.",
+      "action": "Move each device or app to a sign-in with OAuth, or to a connector for SMTP relay. Ask Microsoft for an exemption (aka.ms/SMTPBasicAuthDiag) only for what can't move in time.",
+      "source": {
+        "title": "Exchange team blog, 16 December 2026",
+        "url": "https://techcommunity.microsoft.com/blog/exchange/reminder-smtp-auth-basic-authentication-will-be-disabled-by-default-soon/4583078"
+      },
+      "checked": "2026-12-31"
+    },
+    {
+      "id": "exchange-web-services",
+      "checkId": "EXO-EWS-001",
+      "title": "Exchange Web Services (EWS)",
+      "date": "2027-04-01",
+      "when": "1 April 2027",
+      "stops": "Microsoft switches off EWS for good. Backup tools, room panels, CRM connectors and other apps that still use it can no longer reach mail and calendars. The shutdown began in October 2026 and reaches tenants one after another, so it can come earlier here.",
+      "action": "Ask each vendor for a version that uses Microsoft Graph, and move before the date. The report Microsoft 365 admin center > Reports > Usage > Exchange > EWS usage shows which apps still use EWS.",
+      "source": {
+        "title": "Microsoft message center, MC1227454",
+        "url": "https://mc.merill.net/message/MC1227454"
+      },
+      "checked": "2026-12-31"
+    }
+  ]
+}

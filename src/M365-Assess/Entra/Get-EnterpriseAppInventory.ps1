@@ -202,12 +202,15 @@ try {
     foreach ($grant in (Get-GraphList -Uri '/v1.0/oauth2PermissionGrants?$top=999')) {
         $holder = [string]$grant['clientId']
         if (-not $delegated.ContainsKey($holder)) {
-            $delegated[$holder] = @{ Scopes = [System.Collections.Generic.SortedSet[string]]::new(); Users = [System.Collections.Generic.HashSet[string]]::new() }
+            $delegated[$holder] = @{ Scopes = [System.Collections.Generic.SortedSet[string]]::new(); UserScopes = [System.Collections.Generic.SortedSet[string]]::new(); Users = [System.Collections.Generic.HashSet[string]]::new() }
         }
         if ($grant['consentType'] -eq 'AllPrincipals') {
             foreach ($scope in ([string]$grant['scope'] -split '\s+')) { if ($scope) { [void]$delegated[$holder].Scopes.Add($scope) } }
         }
-        elseif ($grant['principalId']) { [void]$delegated[$holder].Users.Add([string]$grant['principalId']) }
+        elseif ($grant['principalId']) {
+            [void]$delegated[$holder].Users.Add([string]$grant['principalId'])
+            foreach ($scope in ([string]$grant['scope'] -split '\s+')) { if ($scope) { [void]$delegated[$holder].UserScopes.Add($scope) } }
+        }
     }
 }
 catch {
@@ -306,6 +309,7 @@ $results = foreach ($app in $servicePrincipals) {
         ApplicationPermissions = @($grants.Label | Where-Object { $_ } | Sort-Object -Unique) -join '; '
         DelegatedPermissions   = $scopes -join '; '
         UserConsents           = if ($delegatedRead) { $userCount } else { '' }
+        UserConsentPermissions = if ($consent) { @($consent.UserScopes) -join '; ' } else { '' }
         DirectoryRoles         = if ($directoryRoles.ContainsKey($id)) { @($directoryRoles[$id]) -join '; ' } else { '' }
         CreatedDateTime        = ConvertTo-AppDate -Value $app['createdDateTime']
         FirstGrantDateTime     = [string](@($grants.Date | Where-Object { $_ } | Sort-Object) | Select-Object -First 1)

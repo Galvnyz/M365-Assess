@@ -652,6 +652,9 @@
       "Direct Send Rejected",
       "Inbound Connectors - Unauthenticated Relay"
     ],
+    "EXO-EWS-001": [
+      "Exchange Web Services Access"
+    ],
     "EXO-EXTTAG-001": [
       "External Sender Tagging"
     ],
@@ -688,6 +691,9 @@
     ],
     "EXO-SHARING-001": [
       "Default Calendar External Sharing"
+    ],
+    "EXO-SMTPAUTH-001": [
+      "Mailboxes Allowed to Use SMTP AUTH"
     ],
     "EXO-TRANSPORT-001": [
       "Domain whitelist transport rules"

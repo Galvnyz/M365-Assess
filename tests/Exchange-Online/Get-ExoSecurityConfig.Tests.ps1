@@ -17,6 +17,7 @@ Describe 'Get-ExoSecurityConfig' {
         function Get-SharingPolicy { }
         function Get-MailboxAuditBypassAssociation { }
         function Get-TransportConfig { }
+        function Get-CASMailbox { [CmdletBinding()] param($ResultSize) }
         function Get-RoleAssignmentPolicy { }
         function Get-HostedConnectionFilterPolicy { }
         function Get-TransportRule { [CmdletBinding()] param($ResultSize) }
@@ -42,6 +43,7 @@ Describe 'Get-ExoSecurityConfig' {
                 MailTipsLargeAudienceThreshold       = 25
                 BookingsEnabled                      = $false
                 RejectDirectSend                     = $true
+                EwsEnabled                           = $false
             }
         }
 
@@ -78,6 +80,8 @@ Describe 'Get-ExoSecurityConfig' {
                 SmtpClientAuthenticationDisabled = $true
             }
         }
+
+        Mock Get-CASMailbox { [PSCustomObject]@{ PrimarySmtpAddress = 'user1@contoso.com'; SmtpClientAuthenticationDisabled = $null } }
 
         Mock Get-RoleAssignmentPolicy {
             return @([PSCustomObject]@{
@@ -588,6 +592,87 @@ Describe 'Get-ExoSecurityConfig' {
             $check = $settings | Where-Object { $_.CheckId -like 'EXO-SHAREDMBX-001*' }
             $check.Status | Should -Be 'Fail'
             $check.CurrentValue | Should -Match 'shared1@contoso.com'
+        }
+    }
+
+    Context 'mailboxes allowed to use SMTP AUTH (EXO-SMTPAUTH-001) (#1482)' {
+        BeforeAll {
+            function New-CasMailbox { param($Name, $Disabled) [PSCustomObject]@{ Name = $Name; DisplayName = $Name; PrimarySmtpAddress = "$Name@contoso.com"; SmtpClientAuthenticationDisabled = $Disabled } }
+            function Get-SmtpResult {
+                $null = . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1" 3>$null
+                $settings | Where-Object { $_.CheckId -like 'EXO-SMTPAUTH-001*' }
+            }
+        }
+
+        It 'names a mailbox that has it on while the organization has it off' {
+            Mock Get-CASMailbox { @((New-CasMailbox 'scanner' $false), (New-CasMailbox 'user' $null), (New-CasMailbox 'blocked' $true)) }
+            $check = Get-SmtpResult
+            $check.Status | Should -Be 'Warning'
+            $check.CurrentValue | Should -Be 'SMTP AUTH is off for the organization, but 1 mailbox has it turned on: scanner@contoso.com'
+            $check.Evidence.Allowed | Should -Be 1
+            $check.Evidence.TurnedOn[0].Address | Should -Be 'scanner@contoso.com'
+            $check.Limitations | Should -Match 'who may use SMTP AUTH, not who does'
+        }
+
+        It 'passes when nobody may use it' {
+            Mock Get-CASMailbox { @((New-CasMailbox 'user' $null), (New-CasMailbox 'blocked' $true)) }
+            (Get-SmtpResult).Status | Should -Be 'Pass'
+        }
+
+        It 'counts the mailboxes that follow an organization that has it on' {
+            Mock Get-TransportConfig { [PSCustomObject]@{ SmtpClientAuthenticationDisabled = $false } }
+            Mock Get-CASMailbox { @((New-CasMailbox 'scanner' $false), (New-CasMailbox 'user' $null), (New-CasMailbox 'blocked' $true)) }
+            $check = Get-SmtpResult
+            $check.Status | Should -Be 'Warning'
+            $check.CurrentValue | Should -Be '2 of 3 mailboxes may use SMTP AUTH, 1 of them because it is on for the organization'
+            $check.Evidence.OrganizationAllows | Should -BeTrue
+        }
+
+        It 'is Unknown, never Pass, when <Case>' -ForEach @(
+            @{ Case = 'the mailboxes cannot be read'; Break = { Mock Get-CASMailbox { throw 'Access denied' } } }
+            @{ Case = 'the mailboxes come without the setting'; Break = { Mock Get-CASMailbox { [PSCustomObject]@{ Name = 'user' } } } }
+            @{ Case = 'the organization setting has no value'; Break = { Mock Get-TransportConfig { [PSCustomObject]@{ SmtpClientAuthenticationDisabled = $null } }; Mock Get-CASMailbox { New-CasMailbox 'user' $null } } }
+        ) {
+            . $Break
+            (Get-SmtpResult).Status | Should -Be 'Unknown'
+        }
+    }
+
+    Context 'Exchange Web Services (EXO-EWS-001) (#1481)' {
+        BeforeAll {
+            function Get-EwsResult {
+                $null = . "$PSScriptRoot/../../src/M365-Assess/Exchange-Online/Get-ExoSecurityConfig.ps1" 3>$null
+                $settings | Where-Object { $_.CheckId -like 'EXO-EWS-001*' }
+            }
+        }
+
+        It 'gives <Expected> and state <State> for EwsEnabled "<Enabled>" and the list "<List>"' -ForEach @(
+            @{ Enabled = $false; List = $null; Expected = 'Pass'; State = 'Off'; Text = '^Off$' }
+            @{ Enabled = $true; List = 'BBBBBBBB-0000-0000-0000-000000000002,aaaaaaaa-0000-0000-0000-000000000001'; Expected = 'Review'; State = 'Listed'; Text = '^On for 2 allowed apps$' }
+            @{ Enabled = $true; List = ''; Expected = 'Review'; State = 'NoList'; Text = 'blocks every app' }
+            @{ Enabled = $null; List = $null; Expected = 'Warning'; State = 'NotSet'; Text = '^Not set' }
+        ) {
+            $script:ews = @{ Enabled = $Enabled; List = $List }
+            Mock Get-OrganizationConfig { [PSCustomObject]@{ EwsEnabled = $script:ews.Enabled; EwsAllowedAppIDs = $script:ews.List } }
+            $check = Get-EwsResult
+            $check.Status | Should -Be $Expected
+            $check.Evidence.State | Should -Be $State
+            $check.CurrentValue | Should -Match $Text
+            if ($State -eq 'Listed') { $check.Evidence.AllowedAppIds | Should -Be 'aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000002' }
+        }
+
+        It 'is Unknown, never Pass, when Exchange returns <Case>' -ForEach @(
+            @{ Case = 'no EwsEnabled'; Config = [PSCustomObject]@{ AuditDisabled = $false } }
+            @{ Case = 'no allow list'; Config = [PSCustomObject]@{ EwsEnabled = $true } }
+        ) {
+            $script:ewsConfig = $Config
+            Mock Get-OrganizationConfig { $script:ewsConfig }
+            (Get-EwsResult).Status | Should -Be 'Unknown'
+        }
+
+        It 'is Unknown when the organization settings cannot be read' {
+            Mock Get-OrganizationConfig { throw 'Access denied' }
+            (Get-EwsResult).Status | Should -Be 'Unknown'
         }
     }
 }
