@@ -25,6 +25,7 @@ Describe 'Admin center paths in the fix steps (#1387)' {
             'Defender portal > Incidents & alerts > Alerts'
             'Defender portal > Email & collaboration > Attack simulation training'
             'Entra admin center > ID Protection'
+            'Entra admin center > Entra ID > Agents'
             'Entra admin center > Entra ID > Mobility'
             'Exchange admin center > Mail flow > Connectors'
             'Microsoft 365 admin center > Reports > Usage > Exchange > EWS usage'

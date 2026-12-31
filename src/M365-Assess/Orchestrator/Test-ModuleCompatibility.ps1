@@ -36,6 +36,46 @@ function Write-ModuleIssueBanner {
     Write-Host "  $([char]0x255A)$border$([char]0x255D)" -ForegroundColor Magenta
 }
 
+function New-ModuleRepair {
+    [CmdletBinding()]
+    [OutputType([PSCustomObject])]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Returns an object and changes nothing')]
+    param(
+        [Parameter(Mandatory)][string]$Module,
+        [Parameter(Mandatory)][ValidateSet('Required', 'Recommended')][string]$Severity,
+        [Parameter(Mandatory)][string]$Description
+    )
+    # The versions that a repair may install, in one place. ImportExcel and ExchangeOnlineManagement
+    # are the versions that the tests use. The others stay within the major version that was tested,
+    # because the Graph modules must match each other and get a release almost every month.
+    $allowed = @{
+        'Microsoft.Graph.Authentication' = [ordered]@{ MinimumVersion = '2.25.0'; MaximumVersion = '2.999.999' }
+        'ExchangeOnlineManagement'       = [ordered]@{ RequiredVersion = '3.10.1' }
+        'MicrosoftPowerBIMgmt'           = [ordered]@{ MaximumVersion = '1.999.999' }
+        'MicrosoftTeams'                 = [ordered]@{ MaximumVersion = '7.999.999' }
+        'ImportExcel'                    = [ordered]@{ RequiredVersion = '7.8.10' }
+    }
+    $versions = $allowed[$Module]
+    $version = @($versions.Keys | ForEach-Object { "-$_ $($versions[$_])" }) -join ' '
+    [PSCustomObject]@{
+        Module      = $Module
+        Issue       = 'Not installed'
+        Severity    = $Severity
+        Tier        = 'Install'
+        Versions    = $versions
+        InstallCmd  = "Install-Module -Name $Module $version -Scope CurrentUser -Force"
+        Description = $Description
+    }
+}
+
+function Install-RepairModule {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][PSCustomObject]$Action)
+    $installParams = @{ Name = $Action.Module; Scope = 'CurrentUser'; Force = $true; ErrorAction = 'Stop' }
+    foreach ($name in $Action.Versions.Keys) { $installParams[$name] = $Action.Versions[$name] }
+    Install-Module @installParams
+}
+
 function Test-ModuleCompatibility {
     [CmdletBinding()]
     param(
@@ -85,66 +125,26 @@ function Test-ModuleCompatibility {
 
     # Required modules -- fatal if missing
     if ($needsGraph -and -not $graphModule) {
-        $repairActions.Add([PSCustomObject]@{
-            Module          = 'Microsoft.Graph.Authentication'
-            Issue           = 'Not installed'
-            Severity        = 'Required'
-            Tier            = 'Install'
-            RequiredVersion = $null
-            InstallCmd      = 'Install-Module -Name Microsoft.Graph.Authentication -Scope CurrentUser -Force'
-            Description     = 'Microsoft.Graph.Authentication -- not installed'
-        })
+        $repairActions.Add((New-ModuleRepair -Module 'Microsoft.Graph.Authentication' -Severity Required -Description 'Microsoft.Graph.Authentication -- not installed'))
     }
     if ($needsExo -and -not $exoCompatible) {
-        $repairActions.Add([PSCustomObject]@{
-            Module          = 'ExchangeOnlineManagement'
-            Issue           = 'Not installed'
-            Severity        = 'Required'
-            Tier            = 'Install'
-            RequiredVersion = '3.10.1'
-            InstallCmd      = 'Install-Module -Name ExchangeOnlineManagement -RequiredVersion 3.10.1 -Scope CurrentUser -Force'
-            Description     = 'ExchangeOnlineManagement 3.10.1+ required'
-        })
+        $repairActions.Add((New-ModuleRepair -Module 'ExchangeOnlineManagement' -Severity Required -Description 'ExchangeOnlineManagement 3.10.1+ required'))
     }
 
     # Recommended modules -- core assessment features, default-install
     if (-not $CheckOnly -and $needsPowerBI -and -not (Get-Module -Name MicrosoftPowerBIMgmt -ListAvailable -ErrorAction SilentlyContinue)) {
-        $repairActions.Add([PSCustomObject]@{
-            Module          = 'MicrosoftPowerBIMgmt'
-            Issue           = 'Not installed'
-            Severity        = 'Recommended'
-            Tier            = 'Install'
-            RequiredVersion = $null
-            InstallCmd      = 'Install-Module -Name MicrosoftPowerBIMgmt -Scope CurrentUser -Force'
-            Description     = 'MicrosoftPowerBIMgmt -- enables Power BI security checks'
-        })
+        $repairActions.Add((New-ModuleRepair -Module 'MicrosoftPowerBIMgmt' -Severity Recommended -Description 'MicrosoftPowerBIMgmt -- enables Power BI security checks'))
     }
 
     # MicrosoftTeams -- Teams external access, meeting and messaging policies have no
     # Graph API. Declining keeps the section; those checks report not evaluated.
     if ($needsTeams -and -not (Get-Module -Name MicrosoftTeams -ListAvailable -ErrorAction SilentlyContinue)) {
-        $repairActions.Add([PSCustomObject]@{
-            Module          = 'MicrosoftTeams'
-            Issue           = 'Not installed'
-            Severity        = 'Recommended'
-            Tier            = 'Install'
-            RequiredVersion = $null
-            InstallCmd      = 'Install-Module -Name MicrosoftTeams -Scope CurrentUser -Force'
-            Description     = 'MicrosoftTeams -- enables Teams external access, meeting and messaging policy checks'
-        })
+        $repairActions.Add((New-ModuleRepair -Module 'MicrosoftTeams' -Severity Recommended -Description 'MicrosoftTeams -- enables Teams external access, meeting and messaging policy checks'))
     }
 
     # ImportExcel -- needed for XLSX compliance matrix export
     if (-not $CheckOnly -and -not (Get-Module -Name ImportExcel -ListAvailable -ErrorAction SilentlyContinue)) {
-        $repairActions.Add([PSCustomObject]@{
-            Module          = 'ImportExcel'
-            Issue           = 'Not installed'
-            Severity        = 'Recommended'
-            Tier            = 'Install'
-            RequiredVersion = $null
-            InstallCmd      = 'Install-Module -Name ImportExcel -Scope CurrentUser -Force'
-            Description     = 'ImportExcel -- enables XLSX compliance matrix export'
-        })
+        $repairActions.Add((New-ModuleRepair -Module 'ImportExcel' -Severity Recommended -Description 'ImportExcel -- enables XLSX compliance matrix export'))
     }
 
     # --- No issues? Continue ---
@@ -213,16 +213,7 @@ function Test-ModuleCompatibility {
                     foreach ($action in $installActions) {
                         try {
                             Write-Host "    Installing $($action.Module)..." -ForegroundColor Cyan
-                            $installParams = @{
-                                Name        = $action.Module
-                                Scope       = 'CurrentUser'
-                                Force       = $true
-                                ErrorAction = 'Stop'
-                            }
-                            if ($action.RequiredVersion) {
-                                $installParams['RequiredVersion'] = $action.RequiredVersion
-                            }
-                            Install-Module @installParams
+                            Install-RepairModule -Action $action
                             Write-Host "    $([char]0x2713) $($action.Module) installed" -ForegroundColor Green
                         }
                         catch {
@@ -242,16 +233,7 @@ function Test-ModuleCompatibility {
                     foreach ($action in $recInstallActions) {
                         try {
                             Write-Host "    Installing $($action.Module)..." -ForegroundColor Cyan
-                            $installParams = @{
-                                Name        = $action.Module
-                                Scope       = 'CurrentUser'
-                                Force       = $true
-                                ErrorAction = 'Stop'
-                            }
-                            if ($action.RequiredVersion) {
-                                $installParams['RequiredVersion'] = $action.RequiredVersion
-                            }
-                            Install-Module @installParams
+                            Install-RepairModule -Action $action
                             Write-Host "    $([char]0x2713) $($action.Module) installed" -ForegroundColor Green
                         }
                         catch {
@@ -285,12 +267,12 @@ function Test-ModuleCompatibility {
 
             $stillBroken = @()
             if ($needsGraph -and -not $graphModule) {
-                $stillBroken += 'Install-Module -Name Microsoft.Graph.Authentication -Scope CurrentUser -Force'
+                $stillBroken += @($repairActions | Where-Object Module -eq 'Microsoft.Graph.Authentication')[0].InstallCmd
             }
             if ($needsExo -and -not $exoCompatible) {
                 # Covers both "not installed at all" and "only MSAL-conflicting
                 # versions installed" — the fix is the same side-by-side install.
-                $stillBroken += 'Install-Module -Name ExchangeOnlineManagement -RequiredVersion 3.10.1 -Scope CurrentUser -Force'
+                $stillBroken += @($repairActions | Where-Object Module -eq 'ExchangeOnlineManagement')[0].InstallCmd
             }
             if ($stillBroken.Count -gt 0) {
                 Write-Host ''

@@ -330,6 +330,14 @@ Describe 'Build-ReportData' {
             $d.findings[0].fwMeta.'mitre-attack'.controlId | Should -Not -BeNullOrEmpty -Because 'the report derives MITRE techniques from this mapping'
         }
 
+        It 'should pass on only references that are web addresses' {
+            $f = New-Finding -CheckId 'CA-LEGACYAUTH-001.1'
+            $registry = @{ 'CA-LEGACYAUTH-001' = @{ riskSeverity = 'Critical'; frameworks = @{}; references = @(
+                        @{ url = 'https://learn.microsoft.com/a'; title = 'Docs' }, @{ url = 'javascript:void(0)'; title = 'Script' }, @{ url = 'file:///c:/x'; title = 'File' }) } }
+            $d = ConvertFrom-ReportDataJson (Build-ReportDataJson -AllFindings @($f) -RegistryData $registry)
+            @($d.findings[0].references.title) | Should -Be @('Docs')
+        }
+
         It 'should emit empty references when registry has no references' {
             $f = New-Finding -CheckId 'CA-LEGACYAUTH-001.1'
             $registry = @{ 'CA-LEGACYAUTH-001' = @{ riskSeverity = 'Critical'; frameworks = @{} } }

@@ -236,7 +236,8 @@ function Build-ReportDataJson {
                        else                                              { '' }
 
         $references = if ($regEntry -and $regEntry.references -and $regEntry.references.Count -gt 0) {
-                         @($regEntry.references | Select-Object url, title)
+                         # The report turns these into links, so only a web address gets through.
+                         @($regEntry.references | Where-Object { [string]$_.url -match '^https://[^\s\\<>"]+$' } | Select-Object url, title)
                      } else { @() }
         $impact     = if ($regEntry) { $regEntry.impact }    else { $null }
         $rationale  = if ($regEntry) { $regEntry.rationale } else { $null }
