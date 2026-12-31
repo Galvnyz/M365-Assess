@@ -2,7 +2,9 @@
 
 All notable changes to M365 Assess are documented here. This project uses [Conventional Commits](https://www.conventionalcommits.org/).
 
-## [Unreleased]
+## [3.5.0] - 2026-12-31
+
+The report now shows what really changed in the tenant between two runs, brings open Defender alerts to the Briefing, and names paid seats and features that are not in use. Some checks give another result for the same tenant, and **Changes** marks those. The alert checks need `SecurityAlert.Read.All`: run `Grant-M365AssessConsent` again if your app registration does not have it.
 
 ### Added
 

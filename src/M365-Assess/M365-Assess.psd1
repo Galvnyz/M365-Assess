@@ -3,7 +3,7 @@
     # Generated: 2026-03-08
 
     RootModule        = 'M365-Assess.psm1'
-    ModuleVersion     = '3.4.0'
+    ModuleVersion     = '3.5.0'
     GUID              = 'f7e3b2a1-4c5d-6e8f-9a0b-1c2d3e4f5a6b'
     Author            = 'Galvnyz'
     CompanyName       = 'Community'
@@ -337,7 +337,7 @@
             IconUri      = 'https://raw.githubusercontent.com/Galvnyz/M365-Assess/main/src/M365-Assess/assets/m365-assess-logo.png'
             LicenseUri   = 'https://github.com/Galvnyz/M365-Assess/blob/main/LICENSE'
             ProjectUri   = 'https://galvnyz.com/tools/m365-assess'
-            ReleaseNotes = 'v3.4.0 - Many checks read their settings more accurately, so expect different findings for the same tenant. After an update, Changes shows which differences come from the tool. New: a Secure Score page with the items for devices and on-premises Active Directory, and fixes that say when another one has to come first. For pipelines: many severity ratings changed, -FailOn now fails when a check that passed before can no longer be read, and -NonInteractive no longer installs missing modules, so install MicrosoftTeams and MicrosoftPowerBIMgmt yourself. See CHANGELOG.md.'
+            ReleaseNotes = 'v3.5.0 - Changes now names new accounts, admin roles, apps, mailbox access, forwarding and devices since the baseline. Open Defender alerts are findings, and the report says why devices are not compliant and which setup step the unread checks wait on. Value Opportunity covers 30 paid features, with seats to review and renewal dates. New: the whole report as one PDF, -ApplicableFramework to choose the frameworks that apply, and Grant-M365AssessFabricAccess for the Power BI checks. The alert checks need SecurityAlert.Read.All: run Grant-M365AssessConsent again if your app registration does not have it. See CHANGELOG.md.'
         }
     }
 }
