@@ -1857,6 +1857,12 @@ Describe 'Risk signals: insider risk (#1214) and AI agents (#1485)' {
     AfterAll { Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue }
 
     Context 'CA-INSIDERRISK-001' {
+        It 'names the exceptions next to the other gaps' {
+            $row = Get-SignalResult 'CA-INSIDERRISK-001' (Get-InsiderPolicy -State 'enabledForReportingButNotEnforced' -Users @{ includeUsers = @('All'); excludeUsers = @('one') })
+            $row.Status | Should -Be 'Warning'
+            $row.CurrentValue | Should -Match '\(report-only, excludes 1 user\)$'
+        }
+
         It 'passes for an enabled block on elevated risk, and names what it leaves out' {
             $row = Get-SignalResult 'CA-INSIDERRISK-001' (Get-InsiderPolicy -Level 'moderate,elevated')
             $row.Status | Should -Be 'Pass'

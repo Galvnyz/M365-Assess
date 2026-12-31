@@ -38,7 +38,7 @@ function Get-CaSignalResult {
         }
     }
     if ($Policy.Count) {
-        $names = $Policy | ForEach-Object { "$($_.Policy['displayName']) ($($_.Gaps -join ', '))" }
+        $names = $Policy | ForEach-Object { "$($_.Policy['displayName']) ($(@($_.Gaps) + @($_.LeftOut | Where-Object { $_ }) -join ', '))" }
         return @{ Status = 'Warning'; CurrentValue = "A policy exists, but it does not block this risk everywhere: $($names -join '; ')"; Remediation = $Remediation; Evidence = $evidence }
     }
     @{ Status = 'Fail'; CurrentValue = $None; Remediation = $Remediation; Evidence = $evidence }
