@@ -393,6 +393,21 @@ test('X14 · mailbox access names delegates with many mailboxes, no MFA, admin r
   assert.equal(one(exp.build(model([], [grants([['Cy','cy@example.test','FullAccess','ana@example.test']]), users, mfa(['Ana'])])), 'mailbox-access'), undefined);
 });
 
+test('X14b · shared mailboxes are counted apart, and using many of them is no finding', () => {
+  const typed = rows => table('11c-Mailbox-Permissions.csv', ['Mailbox','MailboxAddress','PermissionType','GrantedTo','MailboxType'], rows);
+  const shared = (name, access = 'FullAccess') => ['one','two','three','four','five'].map(box => [box, box + '@example.test', access, name, 'SharedMailbox']);
+  const registered = mfa(['Ana','Cy']);
+  // An administrator with MFA who uses five shared mailboxes does normal work.
+  assert.equal(one(exp.build(model([], [typed(shared('ana@example.test')), users, registered, roles])), 'mailbox-access'), undefined);
+  const item = one(exp.build(model([], [typed([...shared('ben@example.test'), ['Cy','cy@example.test','FullAccess','ben@example.test','UserMailbox'],
+    ['Desk','desk@example.test','SendAs','gone@example.test','RoomMailbox'], ['Desk','desk@example.test','SendOnBehalf','ana@example.test','RoomMailbox']]), users, registered, roles])), 'mailbox-access');
+  assert.equal(item.sentence, 'Of 3 accounts with access to other people’s or shared mailboxes, 1 has no MFA method and 1 is unused.');
+  assert.deepEqual(item.who.map(w => [w.name, ...w.reasons]), [['Ben', 'Opens 1 mailbox', 'Uses 5 shared mailboxes', 'No MFA method registered'], ['Gone', 'Uses 1 shared mailbox', 'Disabled account']]);
+  assert.deepEqual(item.chain.slice(0, 2).map(step => [step.text, [...step.records.ordinals].sort()]), [['1 account or group has direct access to someone else’s mailbox.', [6]],
+    ['3 accounts and groups have direct access to a shared, room or equipment mailbox.', [1,2,3,4,5,7,8]]]);
+  assert.doesNotMatch(item.note, /not to shared mailboxes/);
+});
+
 test('X15 · devices assigned to unused, deleted or administrator accounts are named with the reason', () => {
   const devices = table('13-Device-Summary.csv', ['DeviceName','UserDisplayName','UserPrincipalName'], [['PC-1','Ben','ben@example.test'], ['PC-2','Gone','gone@example.test'],
     ['PC-3','Old','old@example.test'], ['PC-4','Left','left@example.test'], ['PC-5','Scanner','scanner@example.test'], ['KIOSK','','']]);

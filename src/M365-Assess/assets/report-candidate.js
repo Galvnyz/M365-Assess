@@ -12894,7 +12894,9 @@ const ReportExposures = (() => {
       const user = d.kind === 'user' ? d.principal : null;
       const enabled = user && yes(user.AccountEnabled);
       // Send on behalf shows the reader who really sent the message, so it raises no question by itself.
-      const strong = d.opens.size > 0 || d.sendAs;
+      // Many shared mailboxes or an administrator who uses one is normal work. A weak or unused account is not.
+      const strong = d.opens.size > 0 || d.sendAs,
+        any = strong || d.sharedUse;
       const idle = enabled ? activity(f, user) : null;
       return {
         d,
@@ -12902,8 +12904,8 @@ const ReportExposures = (() => {
         many: d.opens.size >= manyMailboxes,
         deleted: d.kind === 'deleted',
         admin: strong && user && roleOf(user).admin,
-        bare: strong && enabled && !system(user.UserPrincipalName) && /^false$/i.test(reg.get(lower(user.UserPrincipalName))?.IsMfaRegistered || ''),
-        unused: strong && user && (!enabled ? 'Disabled account' : idle === Infinity && 'Never signed in'),
+        bare: any && enabled && !system(user.UserPrincipalName) && /^false$/i.test(reg.get(lower(user.UserPrincipalName))?.IsMfaRegistered || ''),
+        unused: any && user && (!enabled ? 'Disabled account' : idle === Infinity && 'Never signed in'),
         service: strong && enabled && /^member$/i.test(user.UserType) && ReportInventory.num(user.LicenseCount) === 0
       };
     });
@@ -12921,10 +12923,13 @@ const ReportExposures = (() => {
     };
     const n = list => list.length,
       one = list => n(list) === 1;
-    const chain = [fact(plural(found.length, 'account or group has', 'accounts and groups have') + ' direct access to someone else’s mailbox.', null, f.access.src, {
-      ...grants(found),
-      title: 'Direct access to other people’s mailboxes'
-    }), ...step('many', l => n(l) + (one(l) ? ' opens ' : ' open ') + manyMailboxes + ' or more mailboxes.', 'Access of accounts that open ' + manyMailboxes + ' or more mailboxes', true), ...step('bare', l => n(l) + (one(l) ? ' has' : ' have') + ' no MFA method registered, so a stolen password also opens those mailboxes.', 'Mailbox delegates with no MFA method registered'), ...step('admin', l => n(l) + (one(l) ? ' holds' : ' hold') + ' an administrator role.', 'Administrators who can open or send from other mailboxes'), ...step('unused', l => n(l) + (one(l) ? ' is' : ' are') + ' disabled or ' + (one(l) ? 'has' : 'have') + ' never signed in.', 'Unused accounts with access to other mailboxes'), ...step('service', l => n(l) + (one(l) ? ' has' : ' have') + ' no license, which often means a service account.', 'Unlicensed accounts with access to other mailboxes'), ...step('deleted', l => n(l) + ' no longer ' + (one(l) ? 'exists' : 'exist') + ', but the access was never removed.', 'Access left behind by deleted accounts', true)];
+    const holders = (common, what, title) => {
+      const list = found.map(x => x.d.rows.filter(r => ReportReach.isShared(r) === common)).filter(rows => rows.length);
+      return list.length ? [fact(plural(list.length, 'account or group has', 'accounts and groups have') + ' direct access to ' + what + '.', null, f.access.src, inventory('mailbox-access', list.flat(), title))] : [];
+    };
+    const personal = holders(false, 'someone else’s mailbox', 'Direct access to other people’s mailboxes');
+    const shared = holders(true, 'a shared, room or equipment mailbox', 'Direct access to shared mailboxes');
+    const chain = [...personal, ...shared, ...step('many', l => n(l) + (one(l) ? ' opens ' : ' open ') + manyMailboxes + ' or more mailboxes.', 'Access of accounts that open ' + manyMailboxes + ' or more mailboxes', true), ...step('bare', l => n(l) + (one(l) ? ' has' : ' have') + ' no MFA method registered, so a stolen password also opens those mailboxes.', 'Mailbox delegates with no MFA method registered'), ...step('admin', l => n(l) + (one(l) ? ' holds' : ' hold') + ' an administrator role.', 'Administrators who can open or send from other mailboxes'), ...step('unused', l => n(l) + (one(l) ? ' is' : ' are') + ' disabled or ' + (one(l) ? 'has' : 'have') + ' never signed in.', 'Unused accounts with access to other mailboxes'), ...step('service', l => n(l) + (one(l) ? ' has' : ' have') + ' no license, which often means a service account.', 'Unlicensed accounts with access to other mailboxes'), ...step('deleted', l => n(l) + ' no longer ' + (one(l) ? 'exists' : 'exist') + ', but the access was never removed.', 'Access left behind by deleted accounts', true)];
     const parts = [['many', l => n(l) + ' can open ' + manyMailboxes + ' or more'], ['bare', l => n(l) + (one(l) ? ' has' : ' have') + ' no MFA method'], ['admin', l => n(l) + (one(l) ? ' is an administrator' : ' are administrators')], ['unused', l => n(l) + (one(l) ? ' is' : ' are') + ' unused'], ['deleted', l => n(l) + ' no longer ' + (one(l) ? 'exists' : 'exist')]].map(([key, text]) => [group(key), text]).filter(([l]) => n(l)).map(([l, text]) => text(l));
     if (!parts.length) parts.push(n(group('service')) + (one(group('service')) ? ' has' : ' have') + ' no license');
     const rank = x => [x.bare, x.many, x.admin, x.unused, x.deleted, x.service].findIndex(Boolean);
@@ -12933,14 +12938,14 @@ const ReportExposures = (() => {
       area: 'email',
       level: group('bare').length ? 'high' : 'medium',
       count: flagged.length,
-      sentence: 'Of ' + plural(found.length, 'account') + ' with access to other people’s mailboxes, ' + joined(parts.slice(0, 3)) + '.',
+      sentence: 'Of ' + plural(found.length, 'account') + ' with access to ' + (!shared.length ? 'other people’s' : personal.length ? 'other people’s or shared' : 'shared') + ' mailboxes, ' + joined(parts.slice(0, 3)) + '.',
       chain,
       whoLabel: 'Delegates',
       clear: '',
-      who: [...flagged].sort((a, b) => rank(a) - rank(b) || b.d.opens.size - a.d.opens.size).map(x => entry(x.deleted ? 'Deleted account' : x.d.name, [x.d.opens.size ? 'Opens ' + plural(x.d.opens.size, 'mailbox', 'mailboxes') : x.d.sends.size && 'Sends from ' + plural(x.d.sends.size, 'mailbox', 'mailboxes'), x.d.kind === 'group' && 'Group', x.bare && 'No MFA method registered', x.admin, x.unused, x.service && 'No license', x.deleted && x.d.name], x.user ? 'users' : 'mailbox-access', x.user || x.d.rows[0])),
+      who: [...flagged].sort((a, b) => rank(a) - rank(b) || b.d.opens.size - a.d.opens.size).map(x => entry(x.deleted ? 'Deleted account' : x.d.name, [x.d.opens.size ? 'Opens ' + plural(x.d.opens.size, 'mailbox', 'mailboxes') : x.d.sends.size && 'Sends from ' + plural(x.d.sends.size, 'mailbox', 'mailboxes'), x.d.shared.size && 'Uses ' + plural(x.d.shared.size, 'shared mailbox', 'shared mailboxes'), x.d.kind === 'group' && 'Group', x.bare && 'No MFA method registered', x.admin, x.unused, x.service && 'No license', x.deleted && x.d.name], x.user ? 'users' : 'mailbox-access', x.user || x.d.rows[0])),
       fix: 'Remove access that nobody needs, starting with deleted and unused accounts. Give administrators and service accounts only the mailboxes they work with, and require MFA for every delegate.',
       certainty: f.users.rows && f.mfa.rows ? 'Proven' : 'Likely',
-      note: [!f.users.rows && 'The user inventory is not in this run, so accounts could not be looked up.', !f.mfa.rows && 'MFA registration is not in this run.', 'Only access to user mailboxes is read, not to shared mailboxes.'].filter(Boolean).join(' ')
+      note: [!f.users.rows && 'The user inventory is not in this run, so accounts could not be looked up.', !f.mfa.rows && 'MFA registration is not in this run.', !f.access.src?.headers.includes('MailboxType') && 'Only access to user mailboxes is read, not to shared mailboxes.'].filter(Boolean).join(' ')
     };
   }
   const {
@@ -14708,6 +14713,10 @@ const inventoryDatasets = [{
   file: '11c-Mailbox-Permissions.csv',
   section: 'Inventory',
   columns: [['Mailbox', 'Mailbox'], ['MailboxAddress', 'Address'], {
+    key: 'MailboxType',
+    label: 'Mailbox type',
+    value: r => ReportAssessment.text(r.MailboxType).replace(/Mailbox$/, '')
+  }, {
     key: 'PermissionType',
     label: 'Access',
     value: r => ({
@@ -14720,7 +14729,7 @@ const inventoryDatasets = [{
     label: 'Given to',
     value: r => /^S-1-5-21-/i.test(r.GrantedTo) ? 'Deleted account (' + r.GrantedTo + ')' : r.GrantedTo
   }],
-  facets: ['PermissionType'],
+  facets: ['PermissionType', 'MailboxType'],
   signals: () => [['open', 'Open the mailbox', r => /^fullaccess$/i.test(r.PermissionType)], ['sendas', 'Send as the owner', r => /^sendas$/i.test(r.PermissionType)], ['deleted', 'Given to a deleted account', r => /^S-1-5-21-/i.test(r.GrantedTo), 'medium']]
 }, {
   id: 'sites',
@@ -15549,7 +15558,7 @@ function AccountReach({
     className: "sr"
   }, ": ", title, " ", name));
   const boxes = map => list([...map.values()].map(r => r.Mailbox || r.MailboxAddress));
-  const lines = [['Admin roles', row.$roles.length > 0 && list(row.$roles)], ['Opens mailboxes', access?.opens.size > 0 && boxes(access.opens), access && link('mailbox-access', access.rows, 'Mailbox access of')], ['Sends from mailboxes', access?.sends.size > 0 && boxes(access.sends), !access?.opens.size && access && link('mailbox-access', access.rows, 'Mailbox access of')], ['Forwards mail', forwards.length > 0 && list([...new Set(forwards.map(f => (f.kind === 'rule' ? "Rule '" + f.rule + "' to " : 'To ') + f.to + (f.personal ? ' (personal mail)' : '')))])], ['Manages groups', groups.length > 0 && list(groups.map(g => g.DisplayName)), link('groups', groups, 'Groups managed by')], ['Owns teams', teams.length > 0 && list(teams.map(t => t.DisplayName)), link('teams', teams, 'Teams owned by')], ['Uses devices', row.$devices.length > 0 && list(row.$devices.map(d => d.DeviceName || 'Unnamed device')), link('devices', row.$devices, 'Devices assigned to')], ['Controlled by', synced ? 'On-premises Active Directory. Whoever controls that directory controls this account.' : 'Microsoft Entra ID only'], ['Sign-in strength', row.$enabled && (row.$guestOrg ? 'Set by the organization the guest belongs to' : passwordOnly ? 'A password is enough: no policy asks this account for MFA' : row.$mfa === 'Registered' ? 'MFA registered' + (row.$mfaRow?.MfaStrength ? ', strongest method: ' + row.$mfaRow.MfaStrength.toLowerCase() : '') : row.$mfa === 'Not registered' && 'No MFA method registered')]].filter(([, text]) => text);
+  const lines = [['Admin roles', row.$roles.length > 0 && list(row.$roles)], ['Opens mailboxes', access?.opens.size > 0 && boxes(access.opens), access && link('mailbox-access', access.rows, 'Mailbox access of')], ['Sends from mailboxes', access?.sends.size > 0 && boxes(access.sends), !access?.opens.size && access && link('mailbox-access', access.rows, 'Mailbox access of')], ['Uses shared mailboxes', access?.shared.size > 0 && boxes(access.shared), !access?.opens.size && !access?.sends.size && access && link('mailbox-access', access.rows, 'Mailbox access of')], ['Forwards mail', forwards.length > 0 && list([...new Set(forwards.map(f => (f.kind === 'rule' ? "Rule '" + f.rule + "' to " : 'To ') + f.to + (f.personal ? ' (personal mail)' : '')))])], ['Manages groups', groups.length > 0 && list(groups.map(g => g.DisplayName)), link('groups', groups, 'Groups managed by')], ['Owns teams', teams.length > 0 && list(teams.map(t => t.DisplayName)), link('teams', teams, 'Teams owned by')], ['Uses devices', row.$devices.length > 0 && list(row.$devices.map(d => d.DeviceName || 'Unnamed device')), link('devices', row.$devices, 'Devices assigned to')], ['Controlled by', synced ? 'On-premises Active Directory. Whoever controls that directory controls this account.' : 'Microsoft Entra ID only'], ['Sign-in strength', row.$enabled && (row.$guestOrg ? 'Set by the organization the guest belongs to' : passwordOnly ? 'A password is enough: no policy asks this account for MFA' : row.$mfa === 'Registered' ? 'MFA registered' + (row.$mfaRow?.MfaStrength ? ', strongest method: ' + row.$mfaRow.MfaStrength.toLowerCase() : '') : row.$mfa === 'Not registered' && 'No MFA method registered')]].filter(([, text]) => text);
   return /*#__PURE__*/React.createElement("section", {
     className: "inv-reach",
     "aria-label": 'What ' + name + ' reaches'
@@ -18334,8 +18343,10 @@ const ReportReach = (() => {
 
   // A collector that found nothing writes no file. The run record tells that apart from one that did not run.
   const empty = (model, collector) => model.collection.collectors.some(c => c?.Collector === collector && c.Status === 'Complete' && !c.Error && Number(c.Items) === 0);
-
-  // Who can open or send from someone else's mailbox, one entry per delegate.
+  const isShared = row => !!row.MailboxType && !/^usermailbox$/i.test(row.MailboxType);
+  // Who can open or send from someone else's mailbox, one entry per delegate. A shared, room or
+  // equipment mailbox is made to be used by others, so those are kept apart. A file without the
+  // type comes from an older version, which read only user mailboxes.
   function delegates(model) {
     const rows = read(model, '11c-Mailbox-Permissions.csv');
     if (!rows) return null;
@@ -18351,14 +18362,22 @@ const ReportReach = (() => {
         principal: who.row || null,
         rows: [],
         opens: new Map(),
-        sends: new Map()
+        sends: new Map(),
+        shared: new Map()
       };
       item.rows.push(row);
-      if (/^fullaccess$/i.test(row.PermissionType)) item.opens.set(box, row);else item.sends.set(box, row);
-      item.sendAs = item.sendAs || /^sendas$/i.test(row.PermissionType);
+      const full = /^fullaccess$/i.test(row.PermissionType),
+        sendAs = /^sendas$/i.test(row.PermissionType);
+      if (isShared(row)) {
+        if (full || !item.shared.has(box)) item.shared.set(box, row);
+        item.sharedUse = item.sharedUse || full || sendAs;
+      } else {
+        (full ? item.opens : item.sends).set(box, row);
+        item.sendAs = item.sendAs || sendAs;
+      }
       all.set(who.key, item);
     }
-    return [...all.values()].sort((a, b) => b.opens.size - a.opens.size || ReportInventory.collator.compare(a.name, b.name));
+    return [...all.values()].sort((a, b) => b.opens.size - a.opens.size || b.shared.size - a.shared.size || ReportInventory.collator.compare(a.name, b.name));
   }
 
   // The tenant's own mail domains. Without the tenant file, mailbox addresses stand in.
@@ -18465,6 +18484,7 @@ const ReportReach = (() => {
   return {
     build,
     delegates,
+    isShared,
     forwards,
     ownDomains,
     directory,

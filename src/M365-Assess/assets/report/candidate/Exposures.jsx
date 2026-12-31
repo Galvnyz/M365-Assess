@@ -540,11 +540,12 @@ const ReportExposures = (() => {
       const user = d.kind === 'user' ? d.principal : null;
       const enabled = user && yes(user.AccountEnabled);
       // Send on behalf shows the reader who really sent the message, so it raises no question by itself.
-      const strong = d.opens.size > 0 || d.sendAs;
+      // Many shared mailboxes or an administrator who uses one is normal work. A weak or unused account is not.
+      const strong = d.opens.size > 0 || d.sendAs, any = strong || d.sharedUse;
       const idle = enabled ? activity(f, user) : null;
       return {d, user, many: d.opens.size >= manyMailboxes, deleted: d.kind === 'deleted',
-        admin: strong && user && roleOf(user).admin, bare: strong && enabled && !system(user.UserPrincipalName) && /^false$/i.test(reg.get(lower(user.UserPrincipalName))?.IsMfaRegistered || ''),
-        unused: strong && user && (!enabled ? 'Disabled account' : idle === Infinity && 'Never signed in'),
+        admin: strong && user && roleOf(user).admin, bare: any && enabled && !system(user.UserPrincipalName) && /^false$/i.test(reg.get(lower(user.UserPrincipalName))?.IsMfaRegistered || ''),
+        unused: any && user && (!enabled ? 'Disabled account' : idle === Infinity && 'Never signed in'),
         service: strong && enabled && /^member$/i.test(user.UserType) && ReportInventory.num(user.LicenseCount) === 0};
     });
     const flagged = found.filter(x => x.many || x.deleted || x.admin || x.bare || x.unused || x.service);
@@ -557,8 +558,14 @@ const ReportExposures = (() => {
       return list.length ? [fact(text(list), null, records ? f.access.src : f.users.src, {...(records ? grants(list) : people(list)), title})] : [];
     };
     const n = list => list.length, one = list => n(list) === 1;
-    const chain = [fact(plural(found.length, 'account or group has', 'accounts and groups have') + ' direct access to someone else’s mailbox.', null, f.access.src,
-      {...grants(found), title: 'Direct access to other people’s mailboxes'}),
+    const holders = (common, what, title) => {
+      const list = found.map(x => x.d.rows.filter(r => ReportReach.isShared(r) === common)).filter(rows => rows.length);
+      return list.length ? [fact(plural(list.length, 'account or group has', 'accounts and groups have') + ' direct access to ' + what + '.', null, f.access.src,
+        inventory('mailbox-access', list.flat(), title))] : [];
+    };
+    const personal = holders(false, 'someone else’s mailbox', 'Direct access to other people’s mailboxes');
+    const shared = holders(true, 'a shared, room or equipment mailbox', 'Direct access to shared mailboxes');
+    const chain = [...personal, ...shared,
     ...step('many', l => n(l) + (one(l) ? ' opens ' : ' open ') + manyMailboxes + ' or more mailboxes.', 'Access of accounts that open ' + manyMailboxes + ' or more mailboxes', true),
     ...step('bare', l => n(l) + (one(l) ? ' has' : ' have') + ' no MFA method registered, so a stolen password also opens those mailboxes.', 'Mailbox delegates with no MFA method registered'),
     ...step('admin', l => n(l) + (one(l) ? ' holds' : ' hold') + ' an administrator role.', 'Administrators who can open or send from other mailboxes'),
@@ -572,14 +579,15 @@ const ReportExposures = (() => {
     const rank = x => [x.bare, x.many, x.admin, x.unused, x.deleted, x.service].findIndex(Boolean);
     return {
       id: 'mailbox-access', area: 'email', level: group('bare').length ? 'high' : 'medium', count: flagged.length,
-      sentence: 'Of ' + plural(found.length, 'account') + ' with access to other people’s mailboxes, ' + joined(parts.slice(0, 3)) + '.',
+      sentence: 'Of ' + plural(found.length, 'account') + ' with access to ' + (!shared.length ? 'other people’s' : personal.length ? 'other people’s or shared' : 'shared') + ' mailboxes, ' + joined(parts.slice(0, 3)) + '.',
       chain, whoLabel: 'Delegates', clear: '', who: [...flagged].sort((a, b) => rank(a) - rank(b) || b.d.opens.size - a.d.opens.size).map(x => entry(x.deleted ? 'Deleted account' : x.d.name,
-        [x.d.opens.size ? 'Opens ' + plural(x.d.opens.size, 'mailbox', 'mailboxes') : x.d.sends.size && 'Sends from ' + plural(x.d.sends.size, 'mailbox', 'mailboxes'), x.d.kind === 'group' && 'Group',
+        [x.d.opens.size ? 'Opens ' + plural(x.d.opens.size, 'mailbox', 'mailboxes') : x.d.sends.size && 'Sends from ' + plural(x.d.sends.size, 'mailbox', 'mailboxes'),
+          x.d.shared.size && 'Uses ' + plural(x.d.shared.size, 'shared mailbox', 'shared mailboxes'), x.d.kind === 'group' && 'Group',
           x.bare && 'No MFA method registered', x.admin, x.unused, x.service && 'No license', x.deleted && x.d.name], x.user ? 'users' : 'mailbox-access', x.user || x.d.rows[0])),
       fix: 'Remove access that nobody needs, starting with deleted and unused accounts. Give administrators and service accounts only the mailboxes they work with, and require MFA for every delegate.',
       certainty: f.users.rows && f.mfa.rows ? 'Proven' : 'Likely',
       note: [!f.users.rows && 'The user inventory is not in this run, so accounts could not be looked up.', !f.mfa.rows && 'MFA registration is not in this run.',
-        'Only access to user mailboxes is read, not to shared mailboxes.'].filter(Boolean).join(' '),
+        !f.access.src?.headers.includes('MailboxType') && 'Only access to user mailboxes is read, not to shared mailboxes.'].filter(Boolean).join(' '),
     };
   }
 

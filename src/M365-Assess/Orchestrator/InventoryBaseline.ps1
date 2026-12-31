@@ -118,7 +118,7 @@ function ConvertTo-InventoryRecord {
                     default        { $item.PermissionType }
                 }
                 $records["$($item.MailboxAddress)|$access|$($item.GrantedTo)".ToLowerInvariant()] = @{
-                    Name = $item.GrantedTo; Id = $item.MailboxAddress; Access = $access
+                    Name = $item.GrantedTo; Id = $item.MailboxAddress; Access = $access; MailboxType = "$($item.MailboxType)"
                 }
             }
         }
@@ -186,6 +186,8 @@ function Get-InventorySnapshot {
             }
             $saved.Records = ConvertTo-InventoryRecord -Area $area.Key -Row $rows
             $saved.State = if ($complete) { 'Complete' } else { 'Partial' }
+            # Until 3.6.0 only user mailboxes were read (#1488).
+            if ($area.Key -eq 'mailboxAccess') { $saved.AllMailboxTypes = $true }
         }
         catch {
             Write-Verbose "Inventory snapshot: could not read $($area.File): $_"
@@ -388,14 +390,22 @@ function Compare-InventorySnapshot {
             elseif (-not $new.Records.Count -and $old.Records.Count -gt 1 -and $area.Key -in 'adminRoles', 'apps', 'accounts', 'devices') { 'Empty in this run' }
         if ($result.reason) { continue }
         $result.compared = $true
+        $current = $new.Records
+        if ($area.Key -eq 'mailboxAccess' -and $new.AllMailboxTypes -and -not $old.AllMailboxTypes) {
+            # The baseline never looked at shared mailboxes, so their access is not new. The next run can compare them.
+            $current = @{}
+            foreach ($key in $new.Records.Keys) {
+                if ($old.Records.ContainsKey($key) -or $new.Records[$key].MailboxType -in 'UserMailbox', '') { $current[$key] = $new.Records[$key] }
+            }
+        }
         $result.before = $old.Records.Count
-        $result.after = $new.Records.Count
+        $result.after = $current.Count
 
-        $keys = [System.Collections.Generic.HashSet[string]]::new([string[]]@($new.Records.Keys))
+        $keys = [System.Collections.Generic.HashSet[string]]::new([string[]]@($current.Keys))
         $keys.UnionWith([string[]]@($old.Records.Keys))
         foreach ($key in $keys) {
             $was = $old.Records[$key]
-            $is = $new.Records[$key]
+            $is = $current[$key]
             $details = @()
             if ($was -and $is) {
                 $details = @(foreach ($field in $area.Fields) {

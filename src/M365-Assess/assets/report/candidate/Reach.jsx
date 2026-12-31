@@ -73,7 +73,10 @@ const ReportReach = (() => {
   // A collector that found nothing writes no file. The run record tells that apart from one that did not run.
   const empty = (model, collector) => model.collection.collectors.some(c => c?.Collector === collector && c.Status === 'Complete' && !c.Error && Number(c.Items) === 0);
 
-  // Who can open or send from someone else's mailbox, one entry per delegate.
+  const isShared = row => !!row.MailboxType && !/^usermailbox$/i.test(row.MailboxType);
+  // Who can open or send from someone else's mailbox, one entry per delegate. A shared, room or
+  // equipment mailbox is made to be used by others, so those are kept apart. A file without the
+  // type comes from an older version, which read only user mailboxes.
   function delegates(model) {
     const rows = read(model, '11c-Mailbox-Permissions.csv');
     if (!rows) return null;
@@ -83,14 +86,19 @@ const ReportReach = (() => {
       if (!row.GrantedTo) continue;
       const who = find(row.GrantedTo), box = address(row.MailboxAddress) || lower(row.Mailbox);
       if (who.kind === 'user' && find(box).key === who.key) continue;
-      const item = all.get(who.key) || {...who, principal:who.row || null, rows:[], opens:new Map(), sends:new Map()};
+      const item = all.get(who.key) || {...who, principal:who.row || null, rows:[], opens:new Map(), sends:new Map(), shared:new Map()};
       item.rows.push(row);
-      if (/^fullaccess$/i.test(row.PermissionType)) item.opens.set(box, row);
-      else item.sends.set(box, row);
-      item.sendAs = item.sendAs || /^sendas$/i.test(row.PermissionType);
+      const full = /^fullaccess$/i.test(row.PermissionType), sendAs = /^sendas$/i.test(row.PermissionType);
+      if (isShared(row)) {
+        if (full || !item.shared.has(box)) item.shared.set(box, row);
+        item.sharedUse = item.sharedUse || full || sendAs;
+      } else {
+        (full ? item.opens : item.sends).set(box, row);
+        item.sendAs = item.sendAs || sendAs;
+      }
       all.set(who.key, item);
     }
-    return [...all.values()].sort((a, b) => b.opens.size - a.opens.size || ReportInventory.collator.compare(a.name, b.name));
+    return [...all.values()].sort((a, b) => b.opens.size - a.opens.size || b.shared.size - a.shared.size || ReportInventory.collator.compare(a.name, b.name));
   }
 
   // The tenant's own mail domains. Without the tenant file, mailbox addresses stand in.
@@ -162,5 +170,5 @@ const ReportReach = (() => {
         synced:/^synced$/i.test(row.Source), passwordOnly:bare.has(row.$ordinal), missing};
     };
   }
-  return {build, delegates, forwards, ownDomains, directory, roles, order, reader, empty, json, address, domain};
+  return {build, delegates, isShared, forwards, ownDomains, directory, roles, order, reader, empty, json, address, domain};
 })();

@@ -12,6 +12,7 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 
 ### Changed
 
+- **Mailbox access includes shared, room and equipment mailboxes** (#1488). The permission report read only user mailboxes, so access to the mailboxes that people really share was missing. `11c-Mailbox-Permissions.csv` has a new column `MailboxType`. The report counts shared mailboxes apart, because using them is normal: they matter only when the account has no MFA, is unused or was deleted. In the first comparison after the update, access to shared mailboxes is not called new. Collecting takes longer, because Exchange answers for one mailbox at a time.
 - **Only a successful sign-in counts as use of an account** (#1486). Microsoft's last sign-in date also moves when a sign-in fails, so an unused account that someone tries to break into looked active. Stale admins, unused sync accounts, emergency accounts, the user summary, **Inventory → Users**, account review, seats to review and the exposures now use the last successful sign-in, interactive or not. Failed attempts since then are shown next to it. Microsoft records successes since December 2023, so an older account without one says that instead of "Never signed in". `27-User-Inventory.csv` has a new column `LastAttemptDateTime`. The affected checks are marked in **Changes**.
 
 ## [3.5.0] - 2026-12-31

@@ -162,6 +162,7 @@ function AccountReach({row, navigate}) {
     ['Admin roles', row.$roles.length > 0 && list(row.$roles)],
     ['Opens mailboxes', access?.opens.size > 0 && boxes(access.opens), access && link('mailbox-access', access.rows, 'Mailbox access of')],
     ['Sends from mailboxes', access?.sends.size > 0 && boxes(access.sends), !access?.opens.size && access && link('mailbox-access', access.rows, 'Mailbox access of')],
+    ['Uses shared mailboxes', access?.shared.size > 0 && boxes(access.shared), !access?.opens.size && !access?.sends.size && access && link('mailbox-access', access.rows, 'Mailbox access of')],
     ['Forwards mail', forwards.length > 0 && list([...new Set(forwards.map(f => (f.kind === 'rule' ? "Rule '" + f.rule + "' to " : 'To ') + f.to + (f.personal ? ' (personal mail)' : '')))])],
     ['Manages groups', groups.length > 0 && list(groups.map(g => g.DisplayName)), link('groups', groups, 'Groups managed by')],
     ['Owns teams', teams.length > 0 && list(teams.map(t => t.DisplayName)), link('teams', teams, 'Teams owned by')],

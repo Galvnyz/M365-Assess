@@ -6,7 +6,7 @@ Describe 'Get-MailboxPermissionReport' {
     BeforeAll {
         # Stub EXO cmdlets so Mock can find them
         function Get-OrganizationConfig { }
-        function Get-EXOMailbox { param($Identity) }
+        function Get-EXOMailbox { param($Identity, $RecipientTypeDetails) }
         function Get-MailboxPermission { param($Identity, $ResultSize) }
         function Get-RecipientPermission { param($Identity, $ResultSize) }
         Mock Get-RecipientPermission -ParameterFilter { -not $Identity } {
@@ -29,6 +29,7 @@ Describe 'Get-MailboxPermissionReport' {
                 [PSCustomObject]@{
                     DisplayName          = 'Alice Smith'
                     PrimarySmtpAddress   = 'alice@contoso.com'
+                    RecipientTypeDetails = 'SharedMailbox'
                     GrantSendOnBehalfTo  = @('bob@contoso.com')
                 }
                 [PSCustomObject]@{
@@ -85,13 +86,18 @@ Describe 'Get-MailboxPermissionReport' {
     }
 
     It 'Each result has all expected properties' {
-        $expectedProps = @('Mailbox', 'MailboxAddress', 'PermissionType', 'GrantedTo', 'Inherited')
+        $expectedProps = @('Mailbox', 'MailboxAddress', 'PermissionType', 'GrantedTo', 'Inherited', 'MailboxType')
         foreach ($result in $script:results) {
             foreach ($prop in $expectedProps) {
                 $result.PSObject.Properties.Name | Should -Contain $prop `
                     -Because "result should have property '$prop'"
             }
         }
+    }
+
+    It 'Reads shared, room and equipment mailboxes too and says which type each is' {
+        Should -Invoke Get-EXOMailbox -Scope Describe -ParameterFilter { "$RecipientTypeDetails" -eq 'UserMailbox SharedMailbox RoomMailbox EquipmentMailbox' }
+        @($script:results | Where-Object MailboxAddress -EQ 'alice@contoso.com').MailboxType | Select-Object -Unique | Should -Be 'SharedMailbox'
     }
 
     It 'Detects FullAccess permission and filters system accounts' {

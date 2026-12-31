@@ -146,9 +146,10 @@ const inventoryDatasets = [
     ]},
   {id:'mailbox-access', label:'Mailbox access', file:'11c-Mailbox-Permissions.csv', section:'Inventory',
     columns:[['Mailbox','Mailbox'],['MailboxAddress','Address'],
+      {key:'MailboxType', label:'Mailbox type', value: r => ReportAssessment.text(r.MailboxType).replace(/Mailbox$/, '')},
       {key:'PermissionType', label:'Access', value: r => ({FullAccess:'Open the mailbox', SendAs:'Send as', SendOnBehalf:'Send on behalf'})[r.PermissionType] || r.PermissionType},
       {key:'GrantedTo', label:'Given to', value: r => /^S-1-5-21-/i.test(r.GrantedTo) ? 'Deleted account (' + r.GrantedTo + ')' : r.GrantedTo}],
-    facets:['PermissionType'],
+    facets:['PermissionType','MailboxType'],
     signals: () => [
       ['open','Open the mailbox', r => /^fullaccess$/i.test(r.PermissionType)],
       ['sendas','Send as the owner', r => /^sendas$/i.test(r.PermissionType)],

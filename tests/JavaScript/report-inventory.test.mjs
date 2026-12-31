@@ -237,6 +237,14 @@ test('I17 · an account shows what it reaches, and tags rank the ones that matte
   assert.deepEqual(accounts(ReportModel.create(ran)).find(r => r.DisplayName === 'Active').$reach.missing, []);
 });
 
+test('I17b · shared mailboxes are listed apart and get no tag', () => {
+  const access = table('s11', '11c-Mailbox-Permissions.csv', ['Mailbox','MailboxAddress','PermissionType','GrantedTo','MailboxType'], [
+    ['Info','info@example.test','FullAccess','admin@example.test','SharedMailbox'], ['Info','info@example.test','SendAs','admin@example.test','SharedMailbox'], ['Idle','idle@example.test','SendAs','admin@example.test','UserMailbox']]);
+  const row = accounts(fixture([access])).find(r => r.DisplayName === 'Admin');
+  assert.deepEqual(row.$tags.map(t => t[0]), ['Global Admin', 'Sends as others']);
+  assert.deepEqual([row.$reach.access.shared.size, row.$reach.access.sends.size, row.$reach.access.opens.size], [1, 1, 0]);
+});
+
 test('I18 · the account detail links to exactly the mailboxes the account can open', async t => {
   const {doc, get, wait, button} = await candidate(t, fixture(reachSources).data, '#inventory');
   button('All accounts').click();
