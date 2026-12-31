@@ -113,6 +113,7 @@
         'Common\Get-ExoAuditConfig.ps1'
         'Common\ConvertTo-SafeCellValue.ps1'
         'Common\Get-CollectionCoverage.ps1'
+        'Compromise\AuditRoleChange.ps1'
         'Compromise\Get-CompromiseIndicators.ps1'
         'schemas\assessment-decisions.schema.json'
         'schemas\assessment-bridge.schema.json'

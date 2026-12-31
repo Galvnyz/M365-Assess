@@ -40,7 +40,7 @@ The four parts run independently. If Exchange Online cannot be reached, the Grap
 | `IOC-TRANSPORT-001` | Transport (mail flow) rules, enabled or disabled, that redirect, blind-copy, copy, add a recipient or send for approval to an address outside your accepted domains, with how much mail Exchange delivered there in the last 90 days | Warning | T1114.003 |
 | `IOC-CONSENT-001` | Consent and permission grants in the window that include mail, file or directory-write permissions | Warning | T1528 |
 | `IOC-SPCRED-001` | Secrets or certificates added to applications and service principals in the window | Warning | T1098.001 |
-| `IOC-ROLEADD-001` | Members added to high-privilege directory roles in the window | Warning | T1098.003 |
+| `IOC-ROLEADD-001` | Members added to high-privilege directory roles in the window, directly or through Privileged Identity Management (PIM), and members made eligible for one. Each row names who asked for it | Warning | T1098.003 |
 | `IOC-APPOWNER-001` | Owners added to applications or service principals in the window, leaving out the owner entry written when an account registers its own application | Warning | T1098.001 |
 | `IOC-FEDERATION-001` | A domain switched to federated, or its federation settings (issuer, signing certificate, sign-in URLs) changed, in the window | Warning | T1484.002 |
 | `IOC-CATAMPER-001` | Conditional Access policies deleted, turned off, switched to report-only or given new exclusions, and security defaults changes, in the window | Warning | T1556.009 |
@@ -78,7 +78,7 @@ Compromise results are not part of the posture score, the framework pass rates o
 - **Each outside address says what kind it is.** The event details say **Personal mail service** (such as Gmail or Outlook.com), **Domain also seen among** guests or connectors, or **Domain not seen among guests or connectors**. Personal mail is a common destination after an account takeover, but employees also forward mail to themselves.
 - **Delivery counts cover the address, not the rule.** The message trace counts every message to the outside address, including mail that someone sent there by hand. When the trace could not be read, the result says so instead of showing zero. To see when a forward was set and by which account, run the Email section and open [Outside activity](RUN.md#outside-activity).
 - **Legitimate activity matches too.** Real forwarding, real clean-up rules and routine secret rotations look the same as malicious ones. Every hit needs a human decision.
-- **Fixed lists.** High-impact permissions and privileged roles are matched against fixed lists in the collector. Custom roles and role activations through PIM are not listed.
+- **Fixed lists.** High-impact permissions and privileged roles are matched against fixed lists in the collector. Custom roles are not listed. Neither are activations through PIM, because the account was already eligible: look at who was made eligible.
 - **Conditional Access detail.** Added exclusions are shown as object ids, not names. Changes to who a policy includes or which controls it grants are not flagged.
 - **Federation noise.** Automatic AD FS token-signing certificate renewals change federation settings too, so they appear under `IOC-FEDERATION-001`.
 - **Partner access.** Granular delegated admin (GDAP) relationships are approved in Partner Center and are not confirmed to appear in the directory audit log. Review standing partner access in the Microsoft 365 admin center under Settings > Partner relationships.
