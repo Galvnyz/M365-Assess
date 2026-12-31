@@ -50,6 +50,10 @@ The upstream registry also carries Windows-endpoint (`WIN-*`) and Azure-subscrip
 to the collectors in `controls/sync-scope.json`; `Import-ControlRegistry` enforces the
 same scope at load time. **Never commit an unpartitioned registry.**
 
+`.github/checkid-contract.yml` pins the major version of the CheckID contract. The `checkid-contract`
+workflow fails a sync PR that brings another major version. Raise the pin only in the PR that makes the
+changes of the migration issue.
+
 Local extension checks (32 total, in `local-extensions.json`) are M365-Assess-specific
 checks not yet in CheckID upstream. **The sync script must preserve them by checkId
 prefix or explicit list.** When adding new local extension checks, register them in

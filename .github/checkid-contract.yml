@@ -1,0 +1,4 @@
+# The CheckID contract this tool was written for. Raise it only together with the changes
+# that the migration issue lists: https://github.com/Galvnyz/CheckID/blob/main/docs/consumer-guide/contract-gate.md
+pinnedMajor: 1
+registryPath: src/M365-Assess/controls/registry.json

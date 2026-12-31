@@ -1,0 +1,16 @@
+name: CheckID contract
+
+# Stops a registry sync that brings a breaking CheckID change (CheckID#393).
+on:
+  pull_request:
+    paths:
+      - src/M365-Assess/controls/registry.json
+      - .github/checkid-contract.yml
+      - .github/workflows/checkid-contract.yml
+
+permissions:
+  contents: read
+
+jobs:
+  contract-gate:
+    uses: Galvnyz/CheckID/.github/workflows/consumer-contract-gate.yml@main

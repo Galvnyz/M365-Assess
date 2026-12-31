@@ -1,0 +1,31 @@
+name: CheckID contract bump
+
+# Opens a migration issue when CheckID merges a new major contract version (CheckID#392).
+on:
+  repository_dispatch:
+    types: [checkid-contract-bump]
+  workflow_dispatch:
+    inputs:
+      prev-ref:
+        description: CheckID tag or commit before the change
+        required: true
+      new-ref:
+        description: CheckID tag or commit with the change
+        required: true
+      dry-run:
+        description: Write the issue to the run summary and open nothing
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  migrate:
+    uses: Galvnyz/CheckID/.github/workflows/receive-contract-bump.yml@main
+    with:
+      prev-ref: ${{ github.event.client_payload.prevSha || inputs.prev-ref }}
+      new-ref: ${{ github.event.client_payload.newSha || inputs.new-ref }}
+      pr-url: ${{ github.event.client_payload.pullRequest || '' }}
+      dry-run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run }}
