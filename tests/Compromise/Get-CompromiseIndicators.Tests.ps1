@@ -594,6 +594,24 @@ Describe 'Get-CompromiseIndicators directory scope' {
             "$($finding.Evidence)" | Should -Match '"Time":"2026-11-10T09:15:00Z"'
         }
 
+        It 'should know the names that SharePoint uses itself, and not take Mail.ReadBasic for Mail.Read (#1497)' {
+            Mock Invoke-MgGraphRequest {
+                @{ value = @(
+                        (New-TestAuditEvent -Activity 'Consent to application' -Target 'Site Copier' -Modified @(
+                            @{ displayName = 'ConsentAction.Permissions'; newValue = '"[] => [[Scope: AllSites.FullControl User.Read]]"' }
+                        )),
+                        (New-TestAuditEvent -Activity 'Consent to application' -Target 'Header Reader' -Modified @(
+                            @{ displayName = 'ConsentAction.Permissions'; newValue = '"[] => [[Scope: Mail.ReadBasic User.Read]]"' }
+                        ))
+                    )
+                }
+            } -ParameterFilter { $Uri -match [regex]::Escape([uri]::EscapeDataString("activityDisplayName eq 'Consent to application'")) }
+            $found = Get-Finding -Results @(& $script:collectorPath -Scope Directory) -Setting 'Consent grants for high-impact permissions'
+            $rows = @(("$($found.Evidence)" | ConvertFrom-Json).events)
+            @($rows.Target) | Should -Be @('Site Copier')
+            $rows[0].Detail | Should -Match 'AllSites\.FullControl'
+        }
+
         It 'should warn on a credential addition' {
             $finding = Get-Finding -Results $script:results -Setting 'Credentials added to applications and service principals'
             $finding.Status | Should -Be 'Warning'

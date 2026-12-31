@@ -316,6 +316,9 @@ test('I17 · app permissions follow the tiers, and each dangerous one says what 
   assert.deepEqual(['User.ReadWrite.All', 'User.ReadWrite.All (SharePoint Online)', 'Sites.FullControl.All (SharePoint Online)', 'Reports.Read.All', 'TeamSettings.ReadWrite.All', 'Exchange.ManageAsApp (Exchange Online)']
     .map(name => permissions.read(name).kind), ['takeover', 'write', 'data', 'other', 'write', 'other']);
   assert.equal(permissions.app({PermissionTier:'Tier 0', ApplicationPermissions:'User.ReadWrite.All (SharePoint Online)'}).high, false);
+  // SharePoint's own names for what people consent to (#1497).
+  assert.deepEqual(['AllSites.FullControl', 'AllSites.Manage', 'AllSites.Write'].map(name => permissions.read(name).effect),
+    ['control every SharePoint site and its files', 'read and change everything in every SharePoint site', 'read and change everything in every SharePoint site']);
   assert.equal(permissions.app({PermissionTier:'', ApplicationPermissions:''}).label, '', 'permissions that were not read say nothing');
 
   const grants = evidence.grants({checkId:'ENTRA-ENTAPP-003.1'}, '2 finding(s): Sync: Directory.ReadWrite.All; Sync: Group.ReadWrite.All | 3 Microsoft first-party app(s) with Tier 0 permissions (expected, not counted)');

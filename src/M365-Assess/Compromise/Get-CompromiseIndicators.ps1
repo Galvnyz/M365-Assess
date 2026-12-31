@@ -1157,7 +1157,8 @@ if ($Scope -in @('All', 'Directory')) {
     $enDash = [char]0x2013
 
     # ---- IOC-CONSENT-001 ----
-    $highImpactScope = 'Mail\.ReadWrite|Mail\.Read|Mail\.Send|MailboxSettings\.ReadWrite|full_access_as_app|EWS\.AccessAsUser\.All|IMAP\.AccessAsUser\.All|Files\.ReadWrite\.All|Files\.Read\.All|Sites\.FullControl\.All|Sites\.ReadWrite\.All|Sites\.Read\.All|Directory\.ReadWrite\.All|RoleManagement\.ReadWrite\.Directory|Application\.ReadWrite\.All|AppRoleAssignment\.ReadWrite\.All|User\.ReadWrite\.All|Group\.ReadWrite\.All|Policy\.ReadWrite\.ConditionalAccess|Contacts\.Read|Notes\.Read'
+    # AllSites.* are SharePoint's own names for what Graph calls Sites.*.All (#1497).
+    $highImpactScope = '\b(?:Mail\.ReadWrite|Mail\.Read|Mail\.Send|MailboxSettings\.ReadWrite|full_access_as_app|EWS\.AccessAsUser\.All|IMAP\.AccessAsUser\.All|Files\.ReadWrite\.All|Files\.Read\.All|Sites\.FullControl\.All|Sites\.Manage\.All|AllSites\.(?:FullControl|Manage|Write|Read)|Sites\.ReadWrite\.All|Sites\.Read\.All|Directory\.ReadWrite\.All|RoleManagement\.ReadWrite\.Directory|Application\.ReadWrite\.All|AppRoleAssignment\.ReadWrite\.All|User\.ReadWrite\.All|Group\.ReadWrite\.All|Policy\.ReadWrite\.ConditionalAccess|Contacts\.Read(?:Write)?|Notes\.Read(?:Write)?)\b'
     $consentAudit = Get-DirectoryAuditEvent -Since $since -ActivityName @(
         'Consent to application'
         'Add delegated permission grant'

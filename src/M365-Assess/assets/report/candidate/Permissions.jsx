@@ -50,9 +50,9 @@ const ReportPermissions = (() => {
   add('data', 'read, change and delete mail in every mailbox', 'Mail.ReadWrite Mail-Advanced.ReadWrite.All');
   add('data', 'read, change and delete everything in every mailbox', 'MailboxItem.ReadWrite.All');
   add('data', 'export everything from every mailbox and import items into it', 'MailboxItem.ImportExport.All');
-  add('data', 'control every SharePoint site and its files', 'Sites.FullControl.All');
+  add('data', 'control every SharePoint site and its files', 'Sites.FullControl.All AllSites.FullControl');
   add('data', 'read, change and delete every file', 'Files.ReadWrite.All');
-  add('data', 'read and change everything in every SharePoint site', 'Sites.ReadWrite.All Sites.Manage.All');
+  add('data', 'read and change everything in every SharePoint site', 'Sites.ReadWrite.All Sites.Manage.All AllSites.Manage AllSites.Write');
   add('data', 'read and change every Teams chat', 'Chat.ReadWrite.All');
   add('data', 'read and change every OneNote notebook', 'Notes.ReadWrite.All');
   add('data', 'change the settings and mail rules of every mailbox', 'MailboxSettings.ReadWrite');

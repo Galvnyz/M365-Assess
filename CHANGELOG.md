@@ -21,6 +21,9 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 - **Role assignments through PIM name the person behind them** (#1487). `IOC-ROLEADD-001` showed "MS-PIM" as the actor when a role was given through Privileged Identity Management, listed activations as new members, and could miss an assignment that only PIM logs. Each assignment is now one row that says who asked for it, and whether it is permanent, temporary, eligible or made outside PIM.
 - **Conditional Access checks read the insider risk condition.** A policy that blocks only users with elevated insider risk was reported as a block for everyone that can lock out administrators, and one that asks them for MFA counted as MFA for all users.
 - **Policies for guests, workload identities or AI agents no longer count as policies without a target** (`CA-FALLBACK-001`).
+- **SharePoint's own permission names count as strong access** (#1497). An app can hold `AllSites.FullControl` from SharePoint itself, which gives the same access as `Sites.FullControl.All` from Microsoft Graph. `ENTRA-ENTAPP-004`, `IOC-CONSENT-001` and the report's permission colors knew only the Graph name. `ENTRA-ENTAPP-004` now also reports the Graph permissions that change every SharePoint site.
+- **`IOC-CONSENT-001` no longer takes `Mail.ReadBasic` for `Mail.Read`.** The basic permission does not open the text of a message.
+- **`SECURITY.md` says which versions get fixes and what setup changes in a tenant** (#1489). It named version 1.x as supported and said that the tool never asks for a permission that can write, but the setup commands do.
 
 ## [3.5.0] - 2026-12-31
 
