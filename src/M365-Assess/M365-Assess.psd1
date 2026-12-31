@@ -176,6 +176,7 @@
         'Entra\Get-EntraSecurityConfig.ps1'
         'Entra\EntraHelpers.ps1'
         'Entra\EntraPasswordAuthChecks.ps1'
+        'Entra\CaRiskSignalChecks.ps1'
         'Entra\EntraAdminRoleChecks.ps1'
         'Entra\EntraConditionalAccessChecks.ps1'
         'Entra\EntraUserGroupChecks.ps1'

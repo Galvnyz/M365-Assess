@@ -350,6 +350,8 @@
     "PP-PORTALS-001": "Medium",
     "PP-SHARE-001": "Medium",
     "CA-LOCKOUT-001": "High",
+    "CA-INSIDERRISK-001": "Medium",
+    "CA-AGENTRISK-001": "Medium",
     "EXO-GROUPSENDER-001": "Medium",
     "INTUNE-OSBUILD-001": "High",
     "EXO-PERSONALMAIL-001": "High",

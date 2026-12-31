@@ -83924,6 +83924,70 @@
         "rationale": "Exchange Web Services is an old way for apps to read whole mailboxes, and Microsoft is switching it off. An app that still depends on it stops, and until then every app with permission can use it.",
         "scfWeighting": 5
       }
+    },
+    {
+      "checkId": "CA-INSIDERRISK-001",
+      "name": "Ensure users with elevated insider risk are blocked",
+      "category": "INSIDERRISK",
+      "collector": "CAEvaluator",
+      "hasAutomatedCheck": true,
+      "licensing": {
+        "minimum": "E5"
+      },
+      "frameworks": {
+        "nist-800-53": {
+          "controlId": "AC-2(13);PM-12"
+        },
+        "iso-27001": {
+          "controlId": "5.15;8.12"
+        },
+        "nist-csf": {
+          "controlId": "DE.CM-03;PR.AA-05"
+        },
+        "soc2": {
+          "controlId": "CC6.1;CC7.2"
+        }
+      },
+      "impactRating": {
+        "severity": "Medium",
+        "rationale": "Purview can see that someone copies or deletes unusual amounts of data, for example before leaving. Without a policy that acts on it, that person keeps full access until somebody reads the alert.",
+        "scfWeighting": 6
+      }
+    },
+    {
+      "checkId": "CA-AGENTRISK-001",
+      "name": "Ensure AI agents with high risk are blocked",
+      "category": "AGENTRISK",
+      "collector": "CAEvaluator",
+      "hasAutomatedCheck": true,
+      "licensing": {
+        "minimum": "E5"
+      },
+      "frameworks": {
+        "nist-800-53": {
+          "controlId": "AC-3;AC-6;CM-7(4)"
+        },
+        "iso-27001": {
+          "controlId": "5.15;8.3"
+        },
+        "nist-csf": {
+          "controlId": "PR.AA-05;DE.CM-03"
+        },
+        "soc2": {
+          "controlId": "CC6.1;CC6.3"
+        },
+        "cisa-scuba": {
+          "controlId": "MS.AAD.9.1v1"
+        },
+        "mitre-attack": {
+          "controlId": "T1078;T1078.004"
+        }
+      },
+      "impactRating": {
+        "severity": "Medium",
+        "rationale": "An AI agent acts by itself and has its own access to data and apps. When its behavior shows signs of misuse, a block stops it without waiting for a person.",
+        "scfWeighting": 6
+      }
     }
   ]
 }

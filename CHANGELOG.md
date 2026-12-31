@@ -10,10 +10,16 @@ All notable changes to M365 Assess are documented here. This project uses [Conve
 - **A check for Exchange Web Services** (#1481). `EXO-EWS-001` says whether EWS is off, limited to an allow list, or open to every app. **Coming up** names the apps on the list, or the apps that hold a permission for EWS, with their publisher and last sign-in. **Inventory → Enterprise apps** has a new column for the permissions that single users consented to.
 - **A check for mailboxes that may send with only a password** (#1482). `EXO-SMTPAUTH-001` names the mailboxes that have SMTP AUTH turned on, also when it is off for the organization. `EXO-AUTH-002` still checks only the setting of the organization. A new file, `03b-SMTP-Sign-Ins.csv`, lists the accounts that signed in this way in the last 30 days and the addresses they sent from. It needs Microsoft Entra ID P1. Without it, the report says that the use is not known.
 
+- **Two checks for new risk signals in Conditional Access.** Both say when a policy is report-only or leaves someone out, and both are **Not licensed** when the tenant can't use the condition.
+  - `CA-AGENTRISK-001` (#1485) looks for a policy that blocks AI agents with high risk, which CISA requires in MS.AAD.9.1. It needs Entra ID P2 with Agent 365, or Microsoft 365 E7, and does not apply to GCC High and DoD.
+  - `CA-INSIDERRISK-001` (#1214) looks for a policy that blocks users with elevated insider risk, a signal from Microsoft Purview. It needs Entra ID P2 and Insider Risk Management, which Microsoft 365 E5 includes.
+
 ### Changed
 
 - **Mailbox access includes shared, room and equipment mailboxes** (#1488). The permission report read only user mailboxes, so access to the mailboxes that people really share was missing. `11c-Mailbox-Permissions.csv` has a new column `MailboxType`. The report counts shared mailboxes apart, because using them is normal: they matter only when the account has no MFA, is unused or was deleted. In the first comparison after the update, access to shared mailboxes is not called new. Collecting takes longer, because Exchange answers for one mailbox at a time.
 - **Only a successful sign-in counts as use of an account** (#1486). Microsoft's last sign-in date also moves when a sign-in fails, so an unused account that someone tries to break into looked active. Stale admins, unused sync accounts, emergency accounts, the user summary, **Inventory → Users**, account review, seats to review and the exposures now use the last successful sign-in, interactive or not. Failed attempts since then are shown next to it. Microsoft records successes since December 2023, so an older account without one says that instead of "Never signed in". `27-User-Inventory.csv` has a new column `LastAttemptDateTime`. The affected checks are marked in **Changes**.
+- **Conditional Access checks read the insider risk condition.** A policy that blocks only users with elevated insider risk was reported as a block for everyone that can lock out administrators, and one that asks them for MFA counted as MFA for all users.
+- **Policies for guests, workload identities or AI agents no longer count as policies without a target** (`CA-FALLBACK-001`).
 
 ## [3.5.0] - 2026-12-31
 

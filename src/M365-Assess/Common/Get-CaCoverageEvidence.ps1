@@ -25,7 +25,7 @@ function Get-CaCoverageEvidence {
         if ($users.excludeUsers -or $users.excludeGroups -or $users.excludeRoles -or $users.excludeGuestsOrExternalUsers -or
             $apps.excludeApplications -or $apps.applicationFilter) { continue }
         $restricted = $false
-        foreach ($field in @('locations', 'platforms', 'devices', 'userRiskLevels', 'signInRiskLevels', 'servicePrincipalRiskLevels', 'clientApplications', 'authenticationFlows')) {
+        foreach ($field in @('locations', 'platforms', 'devices', 'userRiskLevels', 'signInRiskLevels', 'servicePrincipalRiskLevels', 'insiderRiskLevels', 'clientApplications', 'authenticationFlows')) {
             if ($conditions.$field) { $restricted = $true }
         }
         if ($restricted) { continue }

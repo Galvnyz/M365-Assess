@@ -1,6 +1,9 @@
 {
   "description": "Setting names collectors emit or have emitted in a release, by check (#1104). Add names with scripts/Get-EmittedSetting.ps1 -UpdateSnapshot. An asterisk is filled in at run time. When a name goes away, add it to controls/setting-renames.json, or to \"retired\" with the reason decisions cannot follow it.",
   "settings": {
+    "CA-AGENTRISK-001": [
+      "High-Risk AI Agents Blocked"
+    ],
     "CA-AUTHTRANSFER-001": [
       "Authentication Transfer Blocked"
     ],
@@ -21,6 +24,9 @@
     ],
     "CA-GEOBLOCK-001": [
       "Geographic Access Restriction Policy"
+    ],
+    "CA-INSIDERRISK-001": [
+      "Insider Risk Blocked"
     ],
     "CA-INTUNE-001": [
       "Sign-in Frequency for Intune Enrollment"

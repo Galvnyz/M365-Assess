@@ -201,7 +201,7 @@ Describe 'Get-CASecurityConfig' {
     }
 
     It 'All Status values are valid' {
-        $validStatuses = @('Pass', 'Fail', 'Warning', 'Review', 'Info', 'N/A')
+        $validStatuses = @('Pass', 'Fail', 'Warning', 'Review', 'Info', 'NotLicensed')
         foreach ($s in $settings) {
             $s.Status | Should -BeIn $validStatuses `
                 -Because "Setting '$($s.Setting)' has status '$($s.Status)'"
@@ -246,12 +246,14 @@ Describe 'Get-CASecurityConfig' {
     # Exact set (#1053): a count floor still passed when checks vanished.
     It 'emits exactly the expected checks' {
         $expected = @(
+            'CA-AGENTRISK-001'
             'CA-AUTHTRANSFER-001'
             'CA-DEVICE-001'
             'CA-DEVICE-002'
             'CA-DEVICECODE-001'
             'CA-FALLBACK-001'
             'CA-GEOBLOCK-001'
+            'CA-INSIDERRISK-001'
             'CA-INTUNE-001'
             'CA-LEGACYAUTH-001'
             'CA-LOCKOUT-001'
@@ -327,8 +329,11 @@ Describe 'Get-CASecurityConfig - No Policies' {
             'CA Policies with Empty Include Targets',
             'Stale Group References in CA Policies',
             'Administrator Lockout Risk in Block Policies')
+        # This tenant has no licenses, so these two can't be used
+        $needsLicense = @('Insider Risk Blocked', 'High-Risk AI Agents Blocked')
         foreach ($s in $settings) {
-            if ($s.Setting -in $passOnAbsence) {
+            if ($s.Setting -in $needsLicense) { $s.Status | Should -Be 'NotLicensed' }
+            elseif ($s.Setting -in $passOnAbsence) {
                 $s.Status | Should -BeIn @('Pass', 'Review') -Because "Setting '$($s.Setting)' should pass or review when no problematic policies exist"
             }
             else {
@@ -1797,5 +1802,150 @@ Describe 'Get-CASecurityConfig - policies must give the protection they name (#1
         $row = Get-CaRow -CheckId 'CA-DEVICE-002' -CaPolicy (New-CaFixture -Apps @() -UserActions 'urn:user:registersecurityinfo' @With)
         $row.Status | Should -Be $Expected
         $row.CurrentValue | Should -Match $Says
+    }
+}
+
+Describe 'Risk signals: insider risk (#1214) and AI agents (#1485)' {
+    BeforeAll {
+        function global:Update-CheckProgress { param($CheckId, $Setting, $Status) }
+        function Get-MgContext { @{ TenantId = 'offline'; Environment = $script:signalCloud } }
+        . "$PSScriptRoot/../../src/M365-Assess/Orchestrator/AssessmentHelpers.ps1"
+
+        function Get-SignalResult {
+            param(
+                [string]$CheckId, [hashtable[]]$CaPolicy = @(), [string]$DenyUri = 'none', [string]$Cloud = 'Global',
+                [string[]]$Plan = @('AAD_PREMIUM_P2', 'INSIDER_RISK', 'AGENT_365')
+            )
+            $script:signalPolicies = $CaPolicy
+            $script:signalDeny = $DenyUri
+            $script:signalCloud = $Cloud
+            $script:signalPlans = $Plan
+            . "$PSScriptRoot/../../src/M365-Assess/Entra/Get-CASecurityConfig.ps1" 3>$null | Where-Object { $_.CheckId -like "$CheckId*" }
+        }
+        function Get-InsiderPolicy {
+            param([string]$Level = 'elevated', [string]$State = 'enabled', [string[]]$Grant = 'block', [hashtable]$Users = @{ includeUsers = @('All') }, [hashtable]$More = @{})
+            $conditions = @{ users = $Users; applications = @{ includeApplications = @('All') }; clientAppTypes = @('all'); insiderRiskLevels = $Level }
+            foreach ($key in $More.Keys) { $conditions[$key] = $More[$key] }
+            @{ id = 'insider'; displayName = 'Insider'; state = $State; conditions = $conditions; grantControls = @{ operator = 'OR'; builtInControls = @($Grant) } }
+        }
+        function Get-AgentPolicy {
+            param([string]$Level = 'high', [string]$State = 'enabled', [string[]]$Grant = 'block', [string[]]$Agent = 'All', [string[]]$Except = @(), [string[]]$App = 'All')
+            @{
+                id = 'agent'; displayName = 'Agents'; state = $State
+                conditions = @{
+                    clientApplications = @{ includeAgentIdServicePrincipals = @($Agent); excludeAgentIdServicePrincipals = @($Except) }
+                    applications = @{ includeApplications = @($App) }; agentIdRiskLevels = $Level
+                }
+                grantControls = @{ operator = 'OR'; builtInControls = @($Grant) }
+            }
+        }
+
+        Mock Invoke-MgGraphRequest {
+            param($Method, $Uri)
+            if ($Uri -like $script:signalDeny) { throw 'Response status code does not indicate success: Forbidden (Forbidden).' }
+            switch -Wildcard ($Uri) {
+                '*identitySecurityDefaultsEnforcementPolicy*' { return @{ isEnabled = $false } }
+                '*conditionalAccess/policies*' { return @{ value = @($script:signalPolicies) } }
+                '*subscribedSkus*' { return @{ value = @(
+                    @{ capabilityStatus = 'Enabled'; servicePlans = @($script:signalPlans | ForEach-Object { @{ servicePlanName = $_; provisioningStatus = 'Success' } }) }
+                    @{ capabilityStatus = 'Suspended'; servicePlans = @(@{ servicePlanName = 'AAD_PREMIUM_P2'; provisioningStatus = 'Success' }) }
+                ) } }
+                default { return @{ value = @() } }
+            }
+        }
+    }
+    AfterAll { Remove-Item Function:\Update-CheckProgress -ErrorAction SilentlyContinue }
+
+    Context 'CA-INSIDERRISK-001' {
+        It 'passes for an enabled block on elevated risk, and names what it leaves out' {
+            $row = Get-SignalResult 'CA-INSIDERRISK-001' (Get-InsiderPolicy -Level 'moderate,elevated')
+            $row.Status | Should -Be 'Pass'
+            $row.CurrentValue | Should -Be 'Yes (1 policy: Insider)'
+            $row = Get-SignalResult 'CA-INSIDERRISK-001' (Get-InsiderPolicy -Users @{ includeUsers = @('All'); excludeGroups = @('breakglass') })
+            $row.Status | Should -Be 'Pass'
+            $row.CurrentValue | Should -Be 'Yes (1 policy: Insider, which excludes 1 group)'
+        }
+
+        It 'warns when the policy <Text>' -ForEach @(
+            @{ Text = 'report-only'; Change = @{ State = 'enabledForReportingButNotEnforced' } }
+            @{ Text = 'does not block access or require a managed device'; Change = @{ Grant = 'mfa' } }
+            @{ Text = 'targets selected users only'; Change = @{ Users = @{ includeGroups = @('leavers') } } }
+            @{ Text = 'also requires user or sign-in risk'; Change = @{ More = @{ userRiskLevels = @('high') } } }
+        ) {
+            $row = Get-SignalResult 'CA-INSIDERRISK-001' (Get-InsiderPolicy @Change)
+            $row.Status | Should -Be 'Warning'
+            $row.CurrentValue | Should -BeLike "*Insider ($Text)"
+        }
+
+        It 'fails without a policy for elevated risk' {
+            (Get-SignalResult 'CA-INSIDERRISK-001').Status | Should -Be 'Fail'
+            (Get-SignalResult 'CA-INSIDERRISK-001' (Get-InsiderPolicy -Level 'minor')).Status | Should -Be 'Fail'
+            (Get-SignalResult 'CA-INSIDERRISK-001' (Get-InsiderPolicy -State 'disabled')).Status | Should -Be 'Fail'
+        }
+
+        It 'is not licensed when <Missing> is missing' -ForEach @(
+            @{ Missing = 'Entra ID P2'; Plan = @('INSIDER_RISK') }
+            @{ Missing = 'Insider Risk Management'; Plan = @('AAD_PREMIUM_P2') }
+        ) {
+            (Get-SignalResult 'CA-INSIDERRISK-001' -Plan $Plan).Status | Should -Be 'NotLicensed'
+        }
+
+        It 'does not call it missing when the licenses or the policies are unreadable' {
+            (Get-SignalResult 'CA-INSIDERRISK-001' -DenyUri '*subscribedSkus*').Status | Should -Be 'Unknown'
+            (Get-SignalResult 'CA-INSIDERRISK-001' (Get-InsiderPolicy) -DenyUri '*subscribedSkus*').Status | Should -Be 'Pass'
+            (Get-SignalResult 'CA-INSIDERRISK-001' -DenyUri '*v1.0/identity/conditionalAccess/policies*').Status | Should -Be 'Unknown'
+        }
+
+        It 'keeps an insider risk policy out of the checks for every sign-in' {
+            (Get-SignalResult 'CA-LOCKOUT-001' (Get-InsiderPolicy)).Status | Should -Be 'Pass'
+            $row = Get-SignalResult 'CA-MFA-ALL-001' (Get-InsiderPolicy -Grant 'mfa')
+            $row.Status | Should -Be 'Review'
+            $row.CurrentValue | Should -BeLike '*requires specific risk levels*'
+        }
+    }
+
+    Context 'CA-AGENTRISK-001' {
+        It 'passes for an enabled block on all agents at high risk' {
+            (Get-SignalResult 'CA-AGENTRISK-001' (Get-AgentPolicy)).Status | Should -Be 'Pass'
+            (Get-SignalResult 'CA-AGENTRISK-001' (Get-AgentPolicy -Level 'medium,high')).Status | Should -Be 'Pass'
+        }
+
+        It 'warns when the policy <Text>' -ForEach @(
+            @{ Text = 'report-only'; Change = @{ State = 'enabledForReportingButNotEnforced' } }
+            @{ Text = 'targets selected agents only'; Change = @{ Agent = 'agent-1' } }
+            @{ Text = 'excludes 1 agent'; Change = @{ Except = 'agent-1' } }
+            @{ Text = 'targets selected apps only'; Change = @{ App = 'app-1' } }
+        ) {
+            $row = Get-SignalResult 'CA-AGENTRISK-001' (Get-AgentPolicy @Change)
+            $row.Status | Should -Be 'Warning'
+            $row.CurrentValue | Should -BeLike "*Agents ($Text)"
+        }
+
+        It 'counts a policy that blocks every agent, whatever the risk' {
+            (Get-SignalResult 'CA-AGENTRISK-001' (Get-AgentPolicy -Level '')).Status | Should -Be 'Pass'
+            (Get-SignalResult 'CA-AGENTRISK-001' (Get-AgentPolicy -Level '' -Except 'approved')).Status | Should -Be 'Warning'
+        }
+
+        It 'fails without a policy for high agent risk' {
+            (Get-SignalResult 'CA-AGENTRISK-001').Status | Should -Be 'Fail'
+            (Get-SignalResult 'CA-AGENTRISK-001' (Get-AgentPolicy -Level 'low')).Status | Should -Be 'Fail'
+        }
+
+        It 'does not call the policy, or one for guests, a policy without a target' {
+            $guests = Get-InsiderPolicy -Users @{ includeUsers = @(); includeGuestsOrExternalUsers = @{ guestOrExternalUserTypes = 'b2bCollaborationGuest' } }
+            (Get-SignalResult 'CA-FALLBACK-001' (Get-AgentPolicy), $guests).Status | Should -Be 'Pass'
+            $empty = Get-InsiderPolicy -Users @{ includeUsers = @('None') } -More @{ agents = @{ includeAgentUsers = @() }; clientApplications = @{ includeServicePrincipals = @() } }
+            (Get-SignalResult 'CA-FALLBACK-001' $empty).Status | Should -Be 'Warning'
+        }
+
+        It 'is not licensed without Agent 365, and not applicable in GCC High' {
+            (Get-SignalResult 'CA-AGENTRISK-001' -Plan 'AAD_PREMIUM_P2').Status | Should -Be 'NotLicensed'
+            (Get-SignalResult 'CA-AGENTRISK-001' -Cloud 'USGov').Status | Should -Be 'NotApplicable'
+        }
+
+        It 'is unknown when the beta policies or the licenses are unreadable' {
+            (Get-SignalResult 'CA-AGENTRISK-001' (Get-AgentPolicy) -DenyUri '*beta/identity*').Status | Should -Be 'Unknown'
+            (Get-SignalResult 'CA-AGENTRISK-001' -DenyUri '*subscribedSkus*').Status | Should -Be 'Unknown'
+        }
     }
 }

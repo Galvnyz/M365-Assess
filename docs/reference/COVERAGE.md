@@ -4,13 +4,13 @@
 
 ## Registry summary
 
-- **Checks:** 348 (326 automated)
-- **Emitted by a collector:** 338 of 348; the other 10 are registered but not built yet, each tracked by an issue in `controls/planned-checks.json` (10 entries)
+- **Checks:** 350 (328 automated)
+- **Emitted by a collector:** 340 of 350; the other 10 are registered but not built yet, each tracked by an issue in `controls/planned-checks.json` (10 entries)
 - **Upstream duplicates excluded at sync:** 30 (`excludedCheckIds` in `controls/sync-scope.json`)
 - **Collector families:** 18 (see `controls/sync-scope.json`)
-- **Local extension checks:** 36 (pending upstream CheckID adoption)
-- **Severity-rated:** 329 of 348 (19 unrated checks display the default Medium severity)
-- **Learn-more links:** 38 of 348
+- **Local extension checks:** 38 (pending upstream CheckID adoption)
+- **Severity-rated:** 331 of 350 (19 unrated checks display the default Medium severity)
+- **Learn-more links:** 40 of 350
 
 ## Per-framework mapping coverage
 
@@ -18,14 +18,14 @@
 
 | Framework key | Report view | Checks mapped | Distinct controls mapped | Avg checks / control |
 |---|---|---|---|---|
-| `nist-800-53` | yes | 331 | 249 | 1.3 |
-| `soc2` | yes | 331 | 187 | 1.8 |
+| `nist-800-53` | yes | 333 | 250 | 1.3 |
+| `soc2` | yes | 333 | 187 | 1.8 |
+| `iso-27001` | yes | 313 | 53 | 5.9 |
 | `fedramp` | yes | 312 | 151 | 2.1 |
-| `iso-27001` | yes | 311 | 53 | 5.9 |
-| `mitre-attack` | yes | 310 | 476 | 0.7 |
+| `mitre-attack` | yes | 311 | 476 | 0.7 |
 | `nist-800-171` | yes | 306 | 93 | 3.3 |
 | `cmmc` | yes | 305 | 150 | 2 |
-| `nist-csf` | yes | 303 | 69 | 4.4 |
+| `nist-csf` | yes | 305 | 69 | 4.4 |
 | `pci-dss` | yes | 299 | 210 | 1.4 |
 | `iso-27002` | yes | 292 | 51 | 5.7 |
 | `iso-27017` | yes | 284 | 53 | 5.4 |
@@ -34,7 +34,7 @@
 | `cis-m365-v7` | yes | 162 | 159 | 1 |
 | `essential-eight` | yes | 158 | 24 | 6.6 |
 | `cis-m365-v6` | yes | 142 | 140 | 1 |
-| `cisa-scuba` | yes | 91 | 85 | 1.1 |
+| `cisa-scuba` | yes | 92 | 86 | 1.1 |
 | `nis2` | yes | 86 | 20 | 4.3 |
 | `eidsca` | — | 21 | 30 | 0.7 |
 | `cis-power-platform-v1` | yes | 19 | 16 | 1.2 |
@@ -53,7 +53,7 @@ How much of each framework's catalog the checks that run (emitted by a collector
 | `cis-m365-v6` | 140 | 140 | 100% | 0 | `totalControls` |
 | `cis-m365-v7` | 159 | 160 | 99.4% | 0 | `totalControls` |
 | `cis-power-platform-v1` | 6 | 16 | 37.5% | 0 | `totalControls` |
-| `cisa-scuba` | 85 | 112 | 75.9% | 0 | enumerated in framework file |
+| `cisa-scuba` | 86 | 112 | 76.8% | 0 | enumerated in framework file |
 | `cmmc` | 82 | 110 | 74.5% | 8 | `totalControls` |
 | `essential-eight` | 24 | 24 | 100% | 0 | `totalControls` |
 | `fedramp` | 151 | 325 | 46.5% | 0 | `totalControls` |
@@ -65,7 +65,7 @@ How much of each framework's catalog the checks that run (emitted by a collector
 | `mitre-attack` | 150 | 201 | 74.6% | 0 | `totalControls` |
 | `nis2` | 16 | 30 | 53.3% | 0 | `totalControls` |
 | `nist-800-171` | 80 | 110 | 72.7% | 12 | `totalControls` |
-| `nist-800-53` | 244 | 1189 | 20.5% | 0 | `totalControls` |
+| `nist-800-53` | 245 | 1189 | 20.6% | 0 | `totalControls` |
 | `nist-csf` | 55 | 106 | 51.9% | 14 | `totalControls` |
 | `pci-dss` | 59 | 63 | 93.7% | 0 | `totalControls` |
 | `soc2` | 11 | 11 | 100% | 119 | enumerated in framework file |
@@ -85,7 +85,7 @@ How much of each framework's catalog the checks that run (emitted by a collector
 
 <details><summary>Enumerated catalog entries no check that runs is mapped to</summary>
 
-- `cisa-scuba` (27): `MS.AAD.2.2v1`, `MS.AAD.3.1v1`, `MS.AAD.4.1v1`, `MS.AAD.5.5v1`, `MS.AAD.5.6v1`, `MS.AAD.5.7v1`, `MS.AAD.7.2v1`, `MS.AAD.7.7v1`, `MS.AAD.9.1v1`, `MS.EXO.4.2v1`, `MS.EXO.4.3v1`, `MS.EXO.4.4v1`, `MS.EXO.6.1v1`, `MS.SECURITYSUITE.1.2v1`, `MS.SECURITYSUITE.2.3v1`, `MS.SECURITYSUITE.2.4v1`, `MS.SECURITYSUITE.3.3v1`, `MS.SECURITYSUITE.3.4v1`, `MS.SECURITYSUITE.3.5v1`, `MS.SECURITYSUITE.4.2v1`, `MS.SECURITYSUITE.5.2v1`, `MS.SECURITYSUITE.6.1v1`, `MS.SECURITYSUITE.7.2v1`, `MS.SECURITYSUITE.7.3v1`, `MS.SHAREPOINT.3.1v1`, `MS.SHAREPOINT.3.2v1`, `MS.TEAMS.1.7v2`
+- `cisa-scuba` (26): `MS.AAD.2.2v1`, `MS.AAD.3.1v1`, `MS.AAD.4.1v1`, `MS.AAD.5.5v1`, `MS.AAD.5.6v1`, `MS.AAD.5.7v1`, `MS.AAD.7.2v1`, `MS.AAD.7.7v1`, `MS.EXO.4.2v1`, `MS.EXO.4.3v1`, `MS.EXO.4.4v1`, `MS.EXO.6.1v1`, `MS.SECURITYSUITE.1.2v1`, `MS.SECURITYSUITE.2.3v1`, `MS.SECURITYSUITE.2.4v1`, `MS.SECURITYSUITE.3.3v1`, `MS.SECURITYSUITE.3.4v1`, `MS.SECURITYSUITE.3.5v1`, `MS.SECURITYSUITE.4.2v1`, `MS.SECURITYSUITE.5.2v1`, `MS.SECURITYSUITE.6.1v1`, `MS.SECURITYSUITE.7.2v1`, `MS.SECURITYSUITE.7.3v1`, `MS.SHAREPOINT.3.1v1`, `MS.SHAREPOINT.3.2v1`, `MS.TEAMS.1.7v2`
 - `hipaa` (1): `164.314`
 
 </details>
@@ -96,7 +96,7 @@ Distinct SCuBA policy IDs mapped (all registry checks), by product prefix (`MS.<
 
 | Product | Label | Distinct policies mapped | In catalog | Stale |
 |---|---|---|---|---|
-| MS.AAD | Entra ID (Azure AD) | 26 | 35 | 0 |
+| MS.AAD | Entra ID (Azure AD) | 27 | 35 | 0 |
 | MS.EXO | Exchange Online | 8 | 12 | 0 |
 | MS.SECURITYSUITE | Security Suite (Defender for Office 365, Purview) | 15 | 26 | 0 |
 | MS.SHAREPOINT | SharePoint & OneDrive | 6 | 8 | 0 |
@@ -111,7 +111,7 @@ Distinct SCuBA policy IDs mapped (all registry checks), by product prefix (`MS.<
 | Collector | Registered | Emitted | Severity-rated | Learn-more links |
 |---|---|---|---|---|
 | Backup | 1 | 1 | 1 | 0 |
-| CAEvaluator | 27 | 27 | 22 | 8 |
+| CAEvaluator | 29 | 29 | 24 | 10 |
 | Compliance | 10 | 10 | 10 | 0 |
 | CompromiseHunt | 16 | 16 | 16 | 0 |
 | CriticalExposure | 9 | 9 | 9 | 2 |
